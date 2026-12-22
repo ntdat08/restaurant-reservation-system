@@ -1,39 +1,36 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import morgan from "morgan";
-
+import mongoose from "mongoose";
 import restaurantRoutes from "./routes/restaurant.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import tableRoutes from "./routes/table.routes.js";
 import reservationRoutes from "./routes/reservation.routes.js";
-
-const app = express();
-
-// Security middleware
+import { menuRoutes,reviewRoutes,notificationRoutes,adminRoutes } from "./routes/extra.routes.js";
+import orderRoutes from "./routes/order.routes.js";
+import { invoiceRoutes,paymentRoutes } from "./routes/payment.routes.js";
+import chatRoutes from "./routes/chat.routes.js";
+import { errorHandler } from "./lib/http.js";
+const app=express();
+app.disable("x-powered-by");
 app.use(helmet());
-
-// CORS
-app.use(cors());
-
-// Parse JSON
-app.use(express.json());
-
-// Request logging
-app.use(morgan("dev"));
-
-// Health check
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Restaurant Reservation API is running",
-    timestamp: new Date().toISOString(),
-  });
-});
-
-// Authentication routes
-app.use("/api/auth", authRoutes);
-app.use("/api/restaurants", restaurantRoutes);
-app.use("/api/tables", tableRoutes);
-app.use("/api/reservations", reservationRoutes);
-export { app };
+const origins=(process.env.CORS_ORIGINS??"").split(",").map(v=>v.trim()).filter(Boolean);
+app.use(cors({origin:origins.length?origins:process.env.NODE_ENV==="production"?false:true}));
+app.use(express.json({limit:"100kb"}));
+// Avoid logging query strings (IPN signatures) and request bodies/credentials.
+app.get("/api/health",(_req,res)=>res.status(mongoose.connection.readyState===1?200:503).json({success:mongoose.connection.readyState===1,message:"Restaurant Reservation API",database:mongoose.connection.readyState===1?"connected":"disconnected",timestamp:new Date().toISOString()}));
+app.use("/api/auth",authRoutes);
+app.use("/api/restaurants",restaurantRoutes);
+app.use("/api/tables",tableRoutes);
+app.use("/api/reservations",reservationRoutes);
+app.use("/api/menu",menuRoutes);
+app.use("/api/orders",orderRoutes);
+app.use("/api/invoices",invoiceRoutes);
+app.use("/api/payments",paymentRoutes);
+app.use("/api/reviews",reviewRoutes);
+app.use("/api/notifications",notificationRoutes);
+app.use("/api/admin",adminRoutes);
+app.use("/api/chat",chatRoutes);
+app.use((_req,res)=>res.status(404).json({success:false,message:"Route not found"}));
+app.use(errorHandler);
+export {app};

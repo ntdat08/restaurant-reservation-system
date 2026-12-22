@@ -8,10 +8,7 @@ import {
   deleteTable,
 } from "../controllers/table.controller.js";
 
-import {
-  authenticate,
-  authorize,
-} from "../middleware/auth.middleware.js";
+import { authenticate, authorize } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
@@ -31,27 +28,12 @@ router.get("/:id", getTableById);
 // ==========================================
 
 // POST /api/tables
-router.post(
-  "/",
-  authenticate,
-  authorize("admin"),
-  createTable
-);
+router.post("/", authenticate, authorize("admin"), createTable);
 
 // PATCH /api/tables/:id
-router.patch(
-  "/:id",
-  authenticate,
-  authorize("admin"),
-  updateTable
-);
+router.patch("/:id", authenticate, authorize("admin"), updateTable);
 
 // DELETE /api/tables/:id
-router.delete(
-  "/:id",
-  authenticate,
-  authorize("admin"),
-  deleteTable
-);
+router.delete("/:id", authenticate, authorize("admin"), deleteTable);
 
 export default router;

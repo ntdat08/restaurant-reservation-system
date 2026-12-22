@@ -11,7 +11,7 @@ export const createReservationSchema = z.object({
 
   startAt: z
     .string()
-    .datetime({ message: "Invalid reservation date and time" })
+    .datetime({ offset: true, message: "Invalid reservation date and time" })
     .refine(
       (value) => new Date(value).getTime() > Date.now(),
       "Reservation time must be in the future"

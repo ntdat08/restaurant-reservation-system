@@ -1,277 +1,122 @@
-import { Request, Response } from "express";
-
+import type { Request, Response } from "express";
 import Restaurant from "../models/Restaurant.js";
+import Reservation from "../models/Reservation.js";
+import { Review } from "../models/Commerce.js";
 import {
   createRestaurantSchema,
   updateRestaurantSchema,
 } from "../validators/restaurant.validator.js";
-
-// ==========================================
-// CREATE RESTAURANT
-// POST /api/restaurants
-// ==========================================
-
-export const createRestaurant = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const validation = createRestaurantSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid restaurant data",
-        errors: validation.error.flatten().fieldErrors,
-      });
-      return;
-    }
-
-    if (!req.user) {
-      res.status(401).json({
-        success: false,
-        message: "Authentication required",
-      });
-      return;
-    }
-
-    const restaurant = await Restaurant.create({
-      ...validation.data,
-      createdBy: req.user.id,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: "Restaurant created successfully",
-      data: {
-        restaurant,
-      },
-    });
-  } catch (error) {
-    console.error("Create restaurant error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
+import { ApiError, idSchema, ok, tx } from "../lib/http.js";
+import { ACTIVE_RESERVATIONS } from "../lib/rules.js";
+export const createRestaurant = async (req: Request, res: Response) => {
+  const input = createRestaurantSchema.parse(req.body);
+  if (input.openingTime === input.closingTime)
+    throw new ApiError(400, "Opening and closing times must differ");
+  ok(
+    res,
+    {
+      restaurant: await Restaurant.create({
+        ...input,
+        createdBy: req.user!.id,
+      }),
+    },
+    201,
+  );
 };
-
-// ==========================================
-// GET ALL RESTAURANTS
-// GET /api/restaurants
-// ==========================================
-
-export const getRestaurants = async (
-  _req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const restaurants = await Restaurant.find({
-      isActive: true,
-    })
-      .sort({ createdAt: -1 })
-      .select("-__v");
-
-    res.status(200).json({
-      success: true,
-      message: "Restaurants retrieved successfully",
-      results: restaurants.length,
-      data: {
-        restaurants,
+export const getRestaurants = async (_req: Request, res: Response) => {
+  const restaurants = await Restaurant.find({ isActive: true })
+    .sort({ createdAt: -1 })
+    .lean();
+  const ratings = await Review.aggregate([
+    { $match: { visible: true } },
+    {
+      $group: {
+        _id: "$restaurant",
+        rating: { $avg: "$stars" },
+        reviewCount: { $sum: 1 },
       },
-    });
-  } catch (error) {
-    console.error("Get restaurants error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
+    },
+  ]);
+  const byId = new Map(ratings.map((r) => [String(r._id), r]));
+  ok(res, {
+    restaurants: restaurants.map((r) => ({
+      ...r,
+      rating: byId.get(String(r._id))?.rating ?? null,
+      reviewCount: byId.get(String(r._id))?.reviewCount ?? 0,
+    })),
+  });
 };
-
-// ==========================================
-// GET RESTAURANT BY ID
-// GET /api/restaurants/:id
-// ==========================================
-
-export const getRestaurantById = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (typeof id !== "string" || !/^[a-fA-F0-9]{24}$/.test(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid restaurant ID",
-      });
-      return;
-    }
-
-    const restaurant = await Restaurant.findOne({
-      _id: id,
-      isActive: true,
-    }).select("-__v");
-
-    if (!restaurant) {
-      res.status(404).json({
-        success: false,
-        message: "Restaurant not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Restaurant retrieved successfully",
-      data: {
-        restaurant,
+export const getRestaurantById = async (req: Request, res: Response) => {
+  const restaurant = await Restaurant.findOne({
+    _id: idSchema.parse(req.params.id),
+    isActive: true,
+  }).lean();
+  if (!restaurant) throw new ApiError(404, "Restaurant not found");
+  const ratings = await Review.aggregate([
+    { $match: { restaurant: restaurant._id, visible: true } },
+    {
+      $group: {
+        _id: null,
+        rating: { $avg: "$stars" },
+        reviewCount: { $sum: 1 },
       },
-    });
-  } catch (error) {
-    console.error("Get restaurant by ID error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
+    },
+  ]);
+  ok(res, {
+    restaurant: {
+      ...restaurant,
+      rating: ratings[0]?.rating ?? null,
+      reviewCount: ratings[0]?.reviewCount ?? 0,
+    },
+  });
 };
-
-// ==========================================
-// UPDATE RESTAURANT
-// PATCH /api/restaurants/:id
-// ==========================================
-
-export const updateRestaurant = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (typeof id !== "string" || !/^[a-fA-F0-9]{24}$/.test(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid restaurant ID",
-      });
-      return;
-    }
-
-    const validation = updateRestaurantSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid restaurant data",
-        errors: validation.error.flatten().fieldErrors,
-      });
-      return;
-    }
-
-    if (Object.keys(validation.data).length === 0) {
-      res.status(400).json({
-        success: false,
-        message: "At least one field is required",
-      });
-      return;
-    }
-
-    const restaurant = await Restaurant.findOneAndUpdate(
-      {
-        _id: id,
-        isActive: true,
-      },
-      {
-        $set: validation.data,
-      },
-      {
-        new: true,
-        runValidators: true,
-      }
-    ).select("-__v");
-
-    if (!restaurant) {
-      res.status(404).json({
-        success: false,
-        message: "Restaurant not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Restaurant updated successfully",
-      data: {
-        restaurant,
-      },
-    });
-  } catch (error) {
-    console.error("Update restaurant error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
-
-// ==========================================
-// DELETE RESTAURANT
-// DELETE /api/restaurants/:id
-// ==========================================
-
-export const deleteRestaurant = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (typeof id !== "string" || !/^[a-fA-F0-9]{24}$/.test(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid restaurant ID",
-      });
-      return;
-    }
-
-    const restaurant = await Restaurant.findOneAndUpdate(
-      {
-        _id: id,
-        isActive: true,
-      },
-      {
-        $set: {
-          isActive: false,
-        },
-      },
-      {
-        new: true,
-      }
+async function mutate(
+  id: string,
+  input: ReturnType<typeof updateRestaurantSchema.parse>,
+) {
+  return tx(async (session) => {
+    const item = await Restaurant.findOneAndUpdate(
+      { _id: id },
+      { $inc: { bookingVersion: 1 } },
+      { new: true, session },
     );
-
-    if (!restaurant) {
-      res.status(404).json({
-        success: false,
-        message: "Restaurant not found",
-      });
-      return;
+    if (!item) throw new ApiError(404, "Restaurant not found");
+    if (
+      input.isActive === false ||
+      input.openingTime !== undefined ||
+      input.closingTime !== undefined
+    ) {
+      if (
+        await Reservation.exists({
+          restaurant: id,
+          status: { $in: ACTIVE_RESERVATIONS },
+          endAt: { $gt: new Date() },
+        }).session(session)
+      )
+        throw new ApiError(
+          409,
+          "Active bookings must be resolved before changing hours or deactivating restaurant",
+        );
     }
-
-    res.status(200).json({
-      success: true,
-      message: "Restaurant deleted successfully",
-    });
-  } catch (error) {
-    console.error("Delete restaurant error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
+    if (
+      (input.openingTime ?? item.openingTime) ===
+      (input.closingTime ?? item.closingTime)
+    )
+      throw new ApiError(400, "Opening and closing times must differ");
+    item.set(input);
+    await item.save({ session });
+    return item;
+  });
+}
+export const updateRestaurant = async (req: Request, res: Response) => {
+  const input = updateRestaurantSchema.parse(req.body);
+  if (!Object.keys(input).length)
+    throw new ApiError(400, "No fields to update");
+  ok(res, { restaurant: await mutate(idSchema.parse(req.params.id), input) });
 };
+export const deleteRestaurant = async (req: Request, res: Response) =>
+  ok(res, {
+    restaurant: await mutate(idSchema.parse(req.params.id), {
+      isActive: false,
+    }),
+  });

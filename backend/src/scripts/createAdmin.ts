@@ -16,11 +16,12 @@ const createAdmin = async (): Promise<void> => {
       );
     }
 
-    if (adminPassword.length < 8 || adminPassword.length > 72) {
+    if (adminPassword.length < 8 || Buffer.byteLength(adminPassword,"utf8") > 72) {
       throw new Error("Admin password must contain 8 to 72 characters");
     }
 
     await mongoose.connect(mongoUri);
+    await User.init();
 
     const existingAdmin = await User.findOne({
       email: adminEmail.toLowerCase(),

@@ -1,17 +1,20 @@
-import React, { useMemo } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   StatusBar,
+  TextInput,
+  Pressable,
 } from "react-native";
 
 import {
-  adminReservations,
-  adminRestaurants,
-  adminUsers,
-} from "@/data/admin-data";
+  getAdminOverview,
+  getAdminRecentReservations,
+  getAdminRestaurants,
+} from "@/services/admin.service";
+import { useRemote } from "@/hooks/use-remote";
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("vi-VN", {
@@ -21,66 +24,70 @@ const formatCurrency = (amount: number) =>
   }).format(amount);
 
 export default function AdminReportsScreen() {
-  const report = useMemo(() => {
-    const completed = adminReservations.filter(
-      (item) => item.status === "completed"
-    );
-
-    const pending = adminReservations.filter(
-      (item) => item.status === "pending"
-    );
-
-    const confirmed = adminReservations.filter(
-      (item) => item.status === "confirmed"
-    );
-
-    const cancelled = adminReservations.filter(
-      (item) => item.status === "cancelled"
-    );
-
-    const revenue = completed.reduce(
-      (total, item) => total + item.totalAmount,
-      0
-    );
-
-    const totalReservations = adminReservations.length;
-
-    return {
-      completedCount: completed.length,
-      pendingCount: pending.length,
-      confirmedCount: confirmed.length,
-      cancelledCount: cancelled.length,
-      revenue,
-      totalReservations,
-      averageRevenue:
-        completed.length > 0 ? revenue / completed.length : 0,
-      completionRate:
-        totalReservations > 0
-          ? (completed.length / totalReservations) * 100
-          : 0,
-    };
-  }, []);
-
+  const [from, setFrom] = useState(""),
+    [to, setTo] = useState("");
+  const [range, setRange] = useState<{ from?: string; to?: string }>({});
+  const {
+    data: overview,
+    loading,
+    error,
+    refresh,
+  } = useRemote(
+    useCallback(() => getAdminOverview(range), [range]),
+    null,
+  );
+  const { data: adminReservations } = useRemote(getAdminRecentReservations, []);
+  const { data: adminRestaurants } = useRemote(getAdminRestaurants, []);
+  const report = {
+    completedCount: overview?.completedReservations ?? 0,
+    pendingCount: overview?.pendingReservations ?? 0,
+    confirmedCount: overview?.confirmedReservations ?? 0,
+    cancelledCount: overview?.reservationStatuses.cancelled ?? 0,
+    rejectedCount: overview?.reservationStatuses.rejected ?? 0,
+    revenue: overview?.totalRevenue ?? 0,
+    totalReservations: overview?.totalReservations ?? 0,
+    averageRevenue: overview?.totalReservations
+      ? overview.totalRevenue / overview.totalReservations
+      : 0,
+    completionRate: overview?.totalReservations
+      ? (overview.completedReservations / overview.totalReservations) * 100
+      : 0,
+  };
   const maxRestaurantBookings = Math.max(
     ...adminRestaurants.map(
       (restaurant) =>
         adminReservations.filter(
           (reservation) =>
-            reservation.restaurantName === restaurant.name
-        ).length
+            (!range.from ||
+              new Date(
+                reservation.date + "T" + reservation.time + ":00+07:00",
+              ) >= new Date(range.from)) &&
+            (!range.to ||
+              new Date(
+                reservation.date + "T" + reservation.time + ":00+07:00",
+              ) < new Date(range.to)) &&
+            reservation.restaurantName === restaurant.name,
+        ).length,
     ),
-    1
+    1,
   );
 
   const restaurantStats = adminRestaurants.map((restaurant) => ({
     name: restaurant.name,
     count: adminReservations.filter(
       (reservation) =>
-        reservation.restaurantName === restaurant.name
+        (!range.from ||
+          new Date(reservation.date + "T" + reservation.time + ":00+07:00") >=
+            new Date(range.from)) &&
+        (!range.to ||
+          new Date(reservation.date + "T" + reservation.time + ":00+07:00") <
+            new Date(range.to)) &&
+        reservation.restaurantName === restaurant.name,
     ).length,
   }));
 
   const statusItems = [
+    { label: "Từ chối", count: report.rejectedCount, color: "#9F1239" },
     {
       label: "Chờ xác nhận",
       count: report.pendingCount,
@@ -106,51 +113,75 @@ export default function AdminReportsScreen() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      {loading && <Text>Đang tải...</Text>}
+      {!!error && <Text onPress={refresh}>{error} · Thử lại</Text>}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
-          <Text style={styles.pageTitle}>
-            Báo cáo và thống kê
-          </Text>
+          <Text style={styles.pageTitle}>Báo cáo và thống kê</Text>
           <Text style={styles.subtitle}>
             Tổng quan hoạt động của hệ thống nhà hàng
           </Text>
         </View>
 
+        <View style={{ gap: 8, marginBottom: 12 }}>
+          <Text>Khoảng báo cáo (giờ Việt Nam, ngày kết thúc bao gồm)</Text>
+          <TextInput
+            style={{ backgroundColor: "white", padding: 12, borderRadius: 8 }}
+            placeholder="Từ ngày YYYY-MM-DD"
+            value={from}
+            onChangeText={setFrom}
+          />
+          <TextInput
+            style={{ backgroundColor: "white", padding: 12, borderRadius: 8 }}
+            placeholder="Đến ngày YYYY-MM-DD"
+            value={to}
+            onChangeText={setTo}
+          />
+          <Pressable
+            onPress={() => {
+              const start = from ? new Date(from + "T00:00:00+07:00") : null,
+                end = to ? new Date(to + "T00:00:00+07:00") : null;
+              if ((start && isNaN(+start)) || (end && isNaN(+end))) return;
+              setRange({
+                from: start?.toISOString(),
+                to: end ? new Date(+end + 86400000).toISOString() : undefined,
+              });
+            }}
+          >
+            <Text style={{ color: "#166534", fontWeight: "700", padding: 8 }}>
+              Áp dụng khoảng thời gian
+            </Text>
+          </Pressable>
+        </View>
         <View style={styles.notice}>
           <Text style={styles.noticeText}>
-            Lưu ý: Đây là số liệu mẫu phục vụ giao diện Frontend.
-            Doanh thu được tính từ các đơn đặt bàn đã hoàn thành.
+            Tiền thu ròng là tiền thanh toán đã xác thực trừ tiền hoàn qua cổng
+            thanh toán.
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>
-          Tổng quan hệ thống
-        </Text>
+        <Text style={styles.sectionTitle}>Tổng quan hệ thống</Text>
 
         <View style={styles.statsGrid}>
           <View style={styles.statCard}>
             <Text style={styles.statLabel}>Người dùng</Text>
-            <Text style={styles.statValue}>
-              {adminUsers.length}
-            </Text>
+            <Text style={styles.statValue}>{overview?.totalUsers ?? 0}</Text>
           </View>
 
           <View style={styles.statCard}>
             <Text style={styles.statLabel}>Nhà hàng</Text>
             <Text style={styles.statValue}>
-              {adminRestaurants.length}
+              {overview?.totalRestaurants ?? 0}
             </Text>
           </View>
 
           <View style={styles.statCard}>
             <Text style={styles.statLabel}>Đặt bàn</Text>
-            <Text style={styles.statValue}>
-              {report.totalReservations}
-            </Text>
+            <Text style={styles.statValue}>{report.totalReservations}</Text>
           </View>
 
           <View style={styles.statCard}>
@@ -161,14 +192,10 @@ export default function AdminReportsScreen() {
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>
-          Thống kê doanh thu
-        </Text>
+        <Text style={styles.sectionTitle}>Thống kê doanh thu</Text>
 
         <View style={styles.revenueCard}>
-          <Text style={styles.revenueLabel}>
-            Tổng doanh thu mẫu
-          </Text>
+          <Text style={styles.revenueLabel}>Tiền thu ròng</Text>
           <Text style={styles.revenueValue}>
             {formatCurrency(report.revenue)}
           </Text>
@@ -176,7 +203,7 @@ export default function AdminReportsScreen() {
           <View style={styles.revenueDivider} />
 
           <Text style={styles.revenueLabel}>
-            Doanh thu trung bình mỗi đơn hoàn thành
+            Tiền thu ròng trung bình / lượt đặt bàn
           </Text>
           <Text style={styles.averageValue}>
             {formatCurrency(report.averageRevenue)}
@@ -184,8 +211,22 @@ export default function AdminReportsScreen() {
         </View>
 
         <Text style={styles.sectionTitle}>
-          Trạng thái đặt bàn
+          Tiền nhận theo tháng (trước hoàn tiền)
         </Text>
+        {overview?.monthly.map((m) => (
+          <Text key={m._id}>
+            {m._id}: {formatCurrency(m.revenue)} · {m.count} giao dịch
+          </Text>
+        ))}
+        <Text style={styles.sectionTitle}>
+          Tiền nhận theo ngày (trước hoàn tiền)
+        </Text>
+        {overview?.daily.map((m) => (
+          <Text key={m._id}>
+            {m._id}: {formatCurrency(m.revenue)} · {m.count} giao dịch
+          </Text>
+        ))}
+        <Text style={styles.sectionTitle}>Trạng thái đặt bàn</Text>
 
         <View style={styles.chartCard}>
           {statusItems.map((item) => {
@@ -197,9 +238,7 @@ export default function AdminReportsScreen() {
             return (
               <View key={item.label} style={styles.statusItem}>
                 <View style={styles.statusHeader}>
-                  <Text style={styles.statusLabel}>
-                    {item.label}
-                  </Text>
+                  <Text style={styles.statusLabel}>{item.label}</Text>
                   <Text style={styles.statusCount}>
                     {item.count} đơn ({percentage.toFixed(0)}%)
                   </Text>
@@ -221,24 +260,17 @@ export default function AdminReportsScreen() {
           })}
         </View>
 
-        <Text style={styles.sectionTitle}>
-          Đặt bàn theo nhà hàng
-        </Text>
+        <Text style={styles.sectionTitle}>Đặt bàn theo nhà hàng</Text>
 
         <View style={styles.chartCard}>
           {restaurantStats.map((item) => {
-            const percentage =
-              (item.count / maxRestaurantBookings) * 100;
+            const percentage = (item.count / maxRestaurantBookings) * 100;
 
             return (
               <View key={item.name} style={styles.restaurantItem}>
                 <View style={styles.restaurantHeader}>
-                  <Text style={styles.restaurantName}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.restaurantCount}>
-                    {item.count} đơn
-                  </Text>
+                  <Text style={styles.restaurantName}>{item.name}</Text>
+                  <Text style={styles.restaurantCount}>{item.count} đơn</Text>
                 </View>
 
                 <View style={styles.progressBackground}>
@@ -257,9 +289,7 @@ export default function AdminReportsScreen() {
           })}
         </View>
 
-        <Text style={styles.sectionTitle}>
-          Tỷ lệ hoàn thành đặt bàn
-        </Text>
+        <Text style={styles.sectionTitle}>Tỷ lệ hoàn thành đặt bàn</Text>
 
         <View style={styles.completionCard}>
           <Text style={styles.completionValue}>

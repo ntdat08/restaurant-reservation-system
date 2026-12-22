@@ -3,6 +3,7 @@ import mongoose, { Schema } from "mongoose";
 export type TableStatus = "available" | "maintenance";
 
 export interface ITable {
+  bookingVersion: number;
   restaurant: mongoose.Types.ObjectId;
   tableNumber: string;
   capacity: number;
@@ -16,6 +17,7 @@ export interface ITable {
 
 const tableSchema = new Schema<ITable>(
   {
+    bookingVersion: { type: Number, default: 0, select: false },
     restaurant: {
       type: Schema.Types.ObjectId,
       ref: "Restaurant",

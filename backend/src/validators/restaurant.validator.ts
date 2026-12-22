@@ -5,6 +5,11 @@ import { z } from "zod";
 // ==========================================
 
 export const createRestaurantSchema = z.object({
+  category: z.string().trim().min(1).max(100).optional(),
+  price: z.number().int().min(0).max(100000000).optional(),
+  bookingFee: z.number().int().min(10000).max(10000000).optional(),
+  depositAmount: z.number().int().min(10000).max(10000000).optional(),
+  paymentMode: z.enum(["full", "deposit"]).optional(),
   name: z
     .string()
     .trim()

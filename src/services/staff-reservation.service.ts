@@ -1,58 +1,57 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import api from "./api";
 import {
-  staffReservations,
-  StaffReservation,
-  StaffReservationStatus,
+  type StaffReservation,
+  type StaffReservationStatus,
 } from "@/data/staff-reservations";
-
-const STORAGE_KEY = "@restaurant_staff_reservations_v1";
-
-export async function getStaffReservations(): Promise<StaffReservation[]> {
-  try {
-    const storedData = await AsyncStorage.getItem(STORAGE_KEY);
-
-    if (storedData) {
-      return JSON.parse(storedData) as StaffReservation[];
-    }
-
-    await AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(staffReservations)
-    );
-
-    return staffReservations;
-  } catch (error) {
-    console.error("Lỗi tải danh sách đặt bàn Staff:", error);
-    return staffReservations;
+import { vietnamDateParts, type RawReservation } from "./reservation.service";
+export function mapStaff(r: RawReservation): StaffReservation {
+  return {
+    id: r._id,
+    customerName: r.customer?.fullName ?? "Khách hàng",
+    phone: r.customer?.phone ?? "",
+    restaurantName: r.restaurant?.name ?? "Nhà hàng",
+    ...vietnamDateParts(r.startAt),
+    guests: r.guestCount,
+    table: r.table?.tableNumber ?? "",
+    status: r.status,
+    checkedInAt: r.checkedInAt,
+  };
+}
+export async function getAllPages<T>(
+  path: string,
+  key: string,
+  params: Record<string, unknown> = {},
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; page <= 1000; page++) {
+    const r = await api.get(path, { params: { ...params, page, limit: 100 } });
+    const current = r.data.data[key] as T[];
+    all.push(...current);
+    if (current.length < 100 || all.length >= r.data.data.total) return all;
   }
+  throw new Error("Quá nhiều dữ liệu; cần lọc theo thời gian.");
 }
-
+export async function getStaffReservations(): Promise<StaffReservation[]> {
+  return (
+    await getAllPages<RawReservation>("/reservations", "reservations")
+  ).map(mapStaff);
+}
 export async function getStaffReservationById(
-  id: string
-): Promise<StaffReservation | undefined> {
-  const reservations = await getStaffReservations();
-  return reservations.find((item) => item.id === id);
+  id: string,
+): Promise<StaffReservation> {
+  const r = await api.get("/reservations/" + id);
+  return mapStaff(r.data.data.reservation);
 }
-
 export async function updateStaffReservationStatus(
   id: string,
-  status: StaffReservationStatus
-): Promise<StaffReservation[]> {
-  const reservations = await getStaffReservations();
-
-  const updatedReservations = reservations.map((item) => {
-    if (item.id !== id) return item;
-
-    return {
-      ...item,
-      status,
-    };
-  });
-
-  await AsyncStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(updatedReservations)
-  );
-
-  return updatedReservations;
+  status: StaffReservationStatus,
+): Promise<StaffReservation> {
+  const r = await api.patch("/reservations/" + id + "/status", { status });
+  return mapStaff(r.data.data.reservation);
+}
+export async function checkInReservation(
+  id: string,
+): Promise<StaffReservation> {
+  const r = await api.post("/reservations/" + id + "/check-in");
+  return mapStaff(r.data.data.reservation);
 }

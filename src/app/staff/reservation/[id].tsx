@@ -1,3 +1,5 @@
+import { showAppAlert } from "@/utils/app-alert";
+import { apiError } from "@/hooks/use-remote";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -14,6 +16,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import {
   getStaffReservationById,
   updateStaffReservationStatus,
+  checkInReservation,
 } from "@/services/staff-reservation.service";
 
 import {
@@ -25,8 +28,7 @@ import {
 export default function StaffReservationDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [reservation, setReservation] =
-    useState<StaffReservation | null>(null);
+  const [reservation, setReservation] = useState<StaffReservation | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
 
@@ -61,7 +63,7 @@ export default function StaffReservationDetailScreen() {
     const actionText =
       status === "confirmed"
         ? "xác nhận"
-        : status === "cancelled"
+        : status === "cancelled" || status === "rejected"
           ? "từ chối/hủy"
           : "hoàn thành";
 
@@ -71,12 +73,9 @@ export default function StaffReservationDetailScreen() {
       try {
         setIsUpdating(true);
 
-        await updateStaffReservationStatus(reservation.id, status);
-
-        setReservation({
-          ...reservation,
-          status,
-        });
+        setReservation(
+          await updateStaffReservationStatus(reservation.id, status),
+        );
 
         const successMessage = "Cập nhật trạng thái đặt bàn thành công.";
 
@@ -114,7 +113,7 @@ export default function StaffReservationDetailScreen() {
   const renderAction = (
     label: string,
     status: StaffReservationStatus,
-    color: string
+    color: string,
   ) => (
     <TouchableOpacity
       style={[styles.actionButton, { backgroundColor: color }]}
@@ -149,14 +148,8 @@ export default function StaffReservationDetailScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
-      <TouchableOpacity
-        style={styles.backLink}
-        onPress={() => router.back()}
-      >
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <TouchableOpacity style={styles.backLink} onPress={() => router.back()}>
         <Text style={styles.backLinkText}>‹ Quay lại danh sách</Text>
       </TouchableOpacity>
 
@@ -181,9 +174,7 @@ export default function StaffReservationDetailScreen() {
           </View>
         </View>
 
-        <Text style={styles.restaurantName}>
-          {reservation.restaurantName}
-        </Text>
+        <Text style={styles.restaurantName}>{reservation.restaurantName}</Text>
       </View>
 
       <View style={styles.card}>
@@ -196,10 +187,7 @@ export default function StaffReservationDetailScreen() {
         <Text style={styles.cardTitle}>Thông tin đặt bàn</Text>
         <InfoRow label="Ngày đặt" value={reservation.date} />
         <InfoRow label="Giờ đặt" value={reservation.time} />
-        <InfoRow
-          label="Số lượng khách"
-          value={`${reservation.guests} người`}
-        />
+        <InfoRow label="Số lượng khách" value={`${reservation.guests} người`} />
         <InfoRow label="Vị trí bàn" value={reservation.table} />
       </View>
 
@@ -213,14 +201,38 @@ export default function StaffReservationDetailScreen() {
             {reservation.status === "pending" && (
               <>
                 {renderAction("Xác nhận đặt bàn", "confirmed", "#2D9C68")}
-                {renderAction("Từ chối đặt bàn", "cancelled", "#D9534F")}
+                {renderAction("Từ chối đặt bàn", "rejected", "#D9534F")}
               </>
             )}
 
             {reservation.status === "confirmed" && (
               <>
-                {renderAction("Đánh dấu hoàn thành", "completed", "#2D9C68")}
-                {renderAction("Hủy đặt bàn", "cancelled", "#D9534F")}
+                {!reservation.checkedInAt ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.actionButton,
+                      { backgroundColor: "#2563EB" },
+                    ]}
+                    onPress={async () => {
+                      try {
+                        setIsUpdating(true);
+                        setReservation(
+                          await checkInReservation(reservation.id),
+                        );
+                      } catch (e) {
+                        showAppAlert("Lỗi", apiError(e));
+                      } finally {
+                        setIsUpdating(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.actionText}>Check-in</Text>
+                  </TouchableOpacity>
+                ) : (
+                  renderAction("Đánh dấu hoàn thành", "completed", "#2D9C68")
+                )}
+                {!reservation.checkedInAt &&
+                  renderAction("Hủy đặt bàn", "cancelled", "#D9534F")}
               </>
             )}
 
@@ -230,10 +242,9 @@ export default function StaffReservationDetailScreen() {
               </Text>
             )}
 
-            {reservation.status === "cancelled" && (
-              <Text style={styles.terminalText}>
-                Đặt bàn này đã bị hủy.
-              </Text>
+            {(reservation.status === "cancelled" ||
+              reservation.status === "rejected") && (
+              <Text style={styles.terminalText}>Đặt bàn này đã bị hủy.</Text>
             )}
           </>
         )}

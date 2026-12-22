@@ -1,3 +1,5 @@
+import { listRestaurants } from "@/services/catalog.service";
+import { useRemote } from "@/hooks/use-remote";
 import React, { useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import {
@@ -11,27 +13,23 @@ import {
   StatusBar,
 } from "react-native";
 
-import {
-  restaurants,
-  restaurantCategories,
-  normalizeSearchText,
-} from "@/data/restaurants";
-
-const categories = restaurantCategories;
+import { restaurantCategories, normalizeSearchText } from "@/data/restaurants";
 
 type SortOption = "popular" | "rating" | "price";
 
-// Chuẩn hóa văn bản để tìm kiếm không dấu
-const normalizeText = (value: string) => {
-  return value
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d");
-};
-
 export default function ExploreScreen() {
+  const {
+    data: restaurants,
+    loading,
+    error,
+    refresh,
+  } = useRemote(listRestaurants, []);
+  const categories = [
+    ...new Set([
+      ...restaurantCategories,
+      ...restaurants.map((r) => r.category),
+    ]),
+  ];
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Tất cả");
   const [sortOption, setSortOption] = useState<SortOption>("popular");
@@ -49,7 +47,7 @@ export default function ExploreScreen() {
           restaurant.address,
           restaurant.category,
           restaurant.description,
-        ].join(" ")
+        ].join(" "),
       );
 
       const matchesSearch = searchableText.includes(keyword);
@@ -69,7 +67,7 @@ export default function ExploreScreen() {
     }
 
     return result;
-  }, [search, selectedCategory, sortOption]);
+  }, [restaurants, search, selectedCategory, sortOption]);
 
   // Định dạng giá tiền
   const formatPrice = (price: number) => {
@@ -94,6 +92,8 @@ export default function ExploreScreen() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      {loading && <Text>Đang tải nhà hàng...</Text>}
+      {!!error && <Text onPress={refresh}>Lỗi: {error} · Thử lại</Text>}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -103,9 +103,7 @@ export default function ExploreScreen() {
         <View style={styles.header}>
           <Text style={styles.headerTag}>KHÁM PHÁ</Text>
 
-          <Text style={styles.headerTitle}>
-            Tìm nhà hàng yêu thích
-          </Text>
+          <Text style={styles.headerTitle}>Tìm nhà hàng yêu thích</Text>
 
           <Text style={styles.headerDescription}>
             Khám phá những địa điểm ăn uống tuyệt vời tại Đà Nẵng.
@@ -126,19 +124,14 @@ export default function ExploreScreen() {
           />
 
           {search.length > 0 && (
-            <Pressable
-              onPress={() => setSearch("")}
-              style={styles.clearButton}
-            >
+            <Pressable onPress={() => setSearch("")} style={styles.clearButton}>
               <Text style={styles.clearText}>✕</Text>
             </Pressable>
           )}
         </View>
 
         {/* Categories */}
-        <Text style={styles.sectionTitle}>
-          Danh mục ẩm thực
-        </Text>
+        <Text style={styles.sectionTitle}>Danh mục ẩm thực</Text>
 
         <ScrollView
           horizontal
@@ -173,9 +166,7 @@ export default function ExploreScreen() {
         {/* Result count */}
         <View style={styles.resultHeader}>
           <View>
-            <Text style={styles.sectionTitle}>
-              Tất cả nhà hàng
-            </Text>
+            <Text style={styles.sectionTitle}>Tất cả nhà hàng</Text>
 
             <Text style={styles.resultCount}>
               {filteredRestaurants.length} địa điểm được tìm thấy
@@ -263,31 +254,25 @@ export default function ExploreScreen() {
 
               <View style={styles.restaurantInfo}>
                 <View style={styles.nameRow}>
-                  <Text style={styles.restaurantName}>
-                    {restaurant.name}
-                  </Text>
+                  <Text style={styles.restaurantName}>{restaurant.name}</Text>
 
                   <Text style={styles.rating}>
-                    ★ {restaurant.rating.toFixed(1)}
+                    {restaurant.rating
+                      ? "★ " + restaurant.rating.toFixed(1)
+                      : "Chưa có đánh giá"}
                   </Text>
                 </View>
 
-                <Text style={styles.address}>
-                  📍 {restaurant.address}
-                </Text>
+                <Text style={styles.address}>📍 {restaurant.address}</Text>
 
-                <Text style={styles.description}>
-                  {restaurant.description}
-                </Text>
+                <Text style={styles.description}>{restaurant.description}</Text>
 
                 <View style={styles.cardFooter}>
                   <Text style={styles.price}>
                     {formatPrice(restaurant.price)}
                   </Text>
 
-                  <Text style={styles.detailText}>
-                    Xem chi tiết →
-                  </Text>
+                  <Text style={styles.detailText}>Xem chi tiết →</Text>
                 </View>
               </View>
             </Pressable>
@@ -297,30 +282,21 @@ export default function ExploreScreen() {
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>🔍</Text>
 
-            <Text style={styles.emptyTitle}>
-              Không tìm thấy nhà hàng
-            </Text>
+            <Text style={styles.emptyTitle}>Không tìm thấy nhà hàng</Text>
 
             <Text style={styles.emptyDescription}>
               Thử thay đổi từ khóa hoặc danh mục tìm kiếm.
             </Text>
 
-            <Pressable
-              style={styles.resetButton}
-              onPress={handleResetFilters}
-            >
-              <Text style={styles.resetButtonText}>
-                Đặt lại bộ lọc
-              </Text>
+            <Pressable style={styles.resetButton} onPress={handleResetFilters}>
+              <Text style={styles.resetButtonText}>Đặt lại bộ lọc</Text>
             </Pressable>
           </View>
         )}
 
         {/* Footer */}
         <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Restaurant Reservation System
-          </Text>
+          <Text style={styles.footerText}>Restaurant Reservation System</Text>
         </View>
       </ScrollView>
     </View>

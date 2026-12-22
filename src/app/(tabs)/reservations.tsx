@@ -14,62 +14,10 @@ import { router, useFocusEffect } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   getReservations,
-  initializeReservations,
   type Reservation,
 } from "@/services/reservation.service";
 
 type FilterKey = "all" | "upcoming" | "completed" | "cancelled";
-
-const initialReservations: Reservation[] = [
-  {
-    id: "RSV001",
-    restaurant: "The Garden Restaurant",
-    address: "Hải Châu, Đà Nẵng",
-    date: "2026-12-22",
-    time: "18:00",
-    guests: 2,
-    table: "T01",
-    status: "confirmed",
-    note: "Bàn gần cửa sổ",
-    image: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1000",
-  },
-  {
-    id: "RSV002",
-    restaurant: "Sushi House",
-    address: "Sơn Trà, Đà Nẵng",
-    date: "2026-12-25",
-    time: "19:00",
-    guests: 4,
-    table: "T03",
-    status: "pending",
-    note: "Không có",
-    image: "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=1000",
-  },
-  {
-    id: "RSV003",
-    restaurant: "Korean BBQ",
-    address: "Ngũ Hành Sơn, Đà Nẵng",
-    date: "2026-12-15",
-    time: "18:30",
-    guests: 3,
-    table: "T02",
-    status: "completed",
-    note: "Không có",
-    image: "https://images.unsplash.com/photo-1544025162-d76694265947?w=1000",
-  },
-  {
-    id: "RSV004",
-    restaurant: "Seafood Paradise",
-    address: "Mỹ Khê, Đà Nẵng",
-    date: "2026-12-10",
-    time: "19:00",
-    guests: 5,
-    table: "T05",
-    status: "cancelled",
-    note: "Không có",
-    image: "https://images.unsplash.com/photo-1559339352-11d035aa65de?w=1000",
-  },
-];
 
 const filters: { key: FilterKey; label: string }[] = [
   { key: "all", label: "Tất cả" },
@@ -94,6 +42,7 @@ const statusInfo = {
     color: "#1D4ED8",
     background: "#DBEAFE",
   },
+  rejected: { label: "Từ chối", color: "#B91C1C", background: "#FEE2E2" },
   cancelled: {
     label: "Đã hủy",
     color: "#B91C1C",
@@ -116,18 +65,16 @@ function formatDate(value: string) {
 }
 
 function getReservationTimestamp(item: Reservation) {
-  return new Date(`${item.date}T${item.time}:00`).getTime();
+  return new Date(`${item.date}T${item.time}:00+07:00`).getTime();
 }
 
 export default function ReservationsScreen() {
   const { user } = useAuth();
   const userId = user?._id ?? user?.id;
 
-  const [selectedFilter, setSelectedFilter] =
-    useState<FilterKey>("all");
+  const [selectedFilter, setSelectedFilter] = useState<FilterKey>("all");
 
-  const [allReservations, setAllReservations] =
-    useState<Reservation[]>([]);
+  const [allReservations, setAllReservations] = useState<Reservation[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -151,10 +98,7 @@ export default function ReservationsScreen() {
           setLoading(true);
           setError("");
 
-          const data = await initializeReservations(
-            userId,
-            initialReservations
-          );
+          const data = await getReservations(userId);
 
           if (active) {
             setAllReservations(data);
@@ -177,34 +121,34 @@ export default function ReservationsScreen() {
       return () => {
         active = false;
       };
-    }, [userId])
+    }, [userId]),
   );
 
   const today = getLocalDateValue();
 
   const currentTime = `${String(new Date().getHours()).padStart(
     2,
-    "0"
+    "0",
   )}:${String(new Date().getMinutes()).padStart(2, "0")}`;
 
-  const isUpcoming = (item: Reservation) =>
-    (item.status === "pending" || item.status === "confirmed") &&
-    (item.date > today ||
-      (item.date === today && item.time >= currentTime));
+  const isUpcoming = useCallback(
+    (item: Reservation) =>
+      (item.status === "pending" || item.status === "confirmed") &&
+      (item.date > today || (item.date === today && item.time >= currentTime)),
+    [today, currentTime],
+  );
 
   // Tính số lượng theo từng bộ lọc.
   const filterCounts = useMemo(() => {
     return {
       all: allReservations.length,
       upcoming: allReservations.filter(isUpcoming).length,
-      completed: allReservations.filter(
-        (item) => item.status === "completed"
-      ).length,
-      cancelled: allReservations.filter(
-        (item) => item.status === "cancelled"
-      ).length,
+      completed: allReservations.filter((item) => item.status === "completed")
+        .length,
+      cancelled: allReservations.filter((item) => item.status === "cancelled")
+        .length,
     };
-  }, [allReservations, today, currentTime]);
+  }, [allReservations, isUpcoming]);
 
   // Lọc và sắp xếp dữ liệu.
   const reservations = useMemo(() => {
@@ -214,40 +158,28 @@ export default function ReservationsScreen() {
       result = result.filter(isUpcoming);
 
       result.sort(
-        (a, b) =>
-          getReservationTimestamp(a) -
-          getReservationTimestamp(b)
+        (a, b) => getReservationTimestamp(a) - getReservationTimestamp(b),
       );
     } else if (selectedFilter === "completed") {
-      result = result.filter(
-        (item) => item.status === "completed"
-      );
+      result = result.filter((item) => item.status === "completed");
 
       result.sort(
-        (a, b) =>
-          getReservationTimestamp(b) -
-          getReservationTimestamp(a)
+        (a, b) => getReservationTimestamp(b) - getReservationTimestamp(a),
       );
     } else if (selectedFilter === "cancelled") {
-      result = result.filter(
-        (item) => item.status === "cancelled"
-      );
+      result = result.filter((item) => item.status === "cancelled");
 
       result.sort(
-        (a, b) =>
-          getReservationTimestamp(b) -
-          getReservationTimestamp(a)
+        (a, b) => getReservationTimestamp(b) - getReservationTimestamp(a),
       );
     } else {
       result.sort(
-        (a, b) =>
-          getReservationTimestamp(b) -
-          getReservationTimestamp(a)
+        (a, b) => getReservationTimestamp(b) - getReservationTimestamp(a),
       );
     }
 
     return result;
-  }, [allReservations, selectedFilter, today, currentTime]);
+  }, [allReservations, selectedFilter, isUpcoming]);
 
   const showError = () => {
     if (Platform.OS === "web") {
@@ -272,28 +204,19 @@ export default function ReservationsScreen() {
 
       {/* Filter */}
       <View style={styles.filterContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-        >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {filters.map((filter) => {
             const active = selectedFilter === filter.key;
 
             return (
               <TouchableOpacity
                 key={filter.key}
-                style={[
-                  styles.filter,
-                  active && styles.activeFilter,
-                ]}
+                style={[styles.filter, active && styles.activeFilter]}
                 onPress={() => setSelectedFilter(filter.key)}
                 activeOpacity={0.8}
               >
                 <Text
-                  style={[
-                    styles.filterText,
-                    active && styles.activeFilterText,
-                  ]}
+                  style={[styles.filterText, active && styles.activeFilterText]}
                 >
                   {filter.label} ({filterCounts[filter.key]})
                 </Text>
@@ -307,25 +230,16 @@ export default function ReservationsScreen() {
       {loading ? (
         <View style={styles.loading}>
           <ActivityIndicator size="large" color="#1B4332" />
-          <Text style={styles.loadingText}>
-            Đang tải danh sách đặt bàn...
-          </Text>
+          <Text style={styles.loadingText}>Đang tải danh sách đặt bàn...</Text>
         </View>
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.emptyIcon}>⚠️</Text>
-          <Text style={styles.emptyTitle}>
-            Không thể tải dữ liệu
-          </Text>
+          <Text style={styles.emptyTitle}>Không thể tải dữ liệu</Text>
           <Text style={styles.emptyDescription}>{error}</Text>
 
-          <TouchableOpacity
-            style={styles.exploreButton}
-            onPress={showError}
-          >
-            <Text style={styles.exploreButtonText}>
-              Xem thông báo
-            </Text>
+          <TouchableOpacity style={styles.exploreButton} onPress={showError}>
+            <Text style={styles.exploreButtonText}>Xem thông báo</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -341,9 +255,7 @@ export default function ReservationsScreen() {
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>🍽️</Text>
 
-              <Text style={styles.emptyTitle}>
-                Chưa có lượt đặt bàn
-              </Text>
+              <Text style={styles.emptyTitle}>Chưa có lượt đặt bàn</Text>
 
               <Text style={styles.emptyDescription}>
                 Các lượt đặt bàn phù hợp sẽ xuất hiện tại đây.
@@ -354,9 +266,7 @@ export default function ReservationsScreen() {
                 onPress={() => router.push("/explore")}
                 activeOpacity={0.85}
               >
-                <Text style={styles.exploreButtonText}>
-                  Khám phá nhà hàng
-                </Text>
+                <Text style={styles.exploreButtonText}>Khám phá nhà hàng</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -376,9 +286,7 @@ export default function ReservationsScreen() {
                   }
                 >
                   <View style={styles.cardHeader}>
-                    <Text style={styles.reservationId}>
-                      {item.id}
-                    </Text>
+                    <Text style={styles.reservationId}>{item.id}</Text>
 
                     <View
                       style={[
@@ -387,23 +295,16 @@ export default function ReservationsScreen() {
                       ]}
                     >
                       <Text
-                        style={[
-                          styles.statusText,
-                          { color: status.color },
-                        ]}
+                        style={[styles.statusText, { color: status.color }]}
                       >
                         {status.label}
                       </Text>
                     </View>
                   </View>
 
-                  <Text style={styles.restaurantName}>
-                    {item.restaurant}
-                  </Text>
+                  <Text style={styles.restaurantName}>{item.restaurant}</Text>
 
-                  <Text style={styles.address}>
-                    {item.address}
-                  </Text>
+                  <Text style={styles.address}>{item.address}</Text>
 
                   <View style={styles.divider} />
 
@@ -417,27 +318,19 @@ export default function ReservationsScreen() {
 
                     <View style={styles.infoItem}>
                       <Text style={styles.infoLabel}>Giờ</Text>
-                      <Text style={styles.infoValue}>
-                        {item.time}
-                      </Text>
+                      <Text style={styles.infoValue}>{item.time}</Text>
                     </View>
 
                     <View style={styles.infoItem}>
                       <Text style={styles.infoLabel}>Số khách</Text>
-                      <Text style={styles.infoValue}>
-                        {item.guests} người
-                      </Text>
+                      <Text style={styles.infoValue}>{item.guests} người</Text>
                     </View>
                   </View>
 
                   <View style={styles.cardFooter}>
-                    <Text style={styles.tableText}>
-                      Bàn {item.table}
-                    </Text>
+                    <Text style={styles.tableText}>Bàn {item.table}</Text>
 
-                    <Text style={styles.detailText}>
-                      Xem chi tiết ›
-                    </Text>
+                    <Text style={styles.detailText}>Xem chi tiết ›</Text>
                   </View>
                 </TouchableOpacity>
               );

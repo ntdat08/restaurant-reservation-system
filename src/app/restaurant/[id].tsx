@@ -1,5 +1,7 @@
-import React from "react";
-import { getRestaurantById } from "@/data/restaurants";
+import React, { useCallback } from "react";
+import { fetchRestaurant, getMenu } from "@/services/catalog.service";
+import api from "@/services/api";
+import { useRemote } from "@/hooks/use-remote";
 import {
   View,
   Text,
@@ -8,21 +10,46 @@ import {
   Image,
   TouchableOpacity,
   StatusBar,
-  Alert,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 
 export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const restaurant = getRestaurantById(
-  Array.isArray(id) ? id[0] : id
+  const rid = Array.isArray(id) ? id[0] : id;
+  const {
+    data: restaurant,
+    loading,
+    error,
+  } = useRemote(
+    useCallback(() => fetchRestaurant(rid), [rid]),
+    null,
+  );
+  const { data: reviews } = useRemote(
+    useCallback(async () => {
+      const r = await api.get("/reviews", {
+        params: { restaurant: rid, limit: 50 },
+      });
+      return r.data.data.reviews as {
+        _id: string;
+        stars: number;
+        comment: string;
+        customer?: { fullName: string };
+      }[];
+    }, [rid]),
+    [],
+  );
+  const { data: menu, error: menuError } = useRemote(
+    useCallback(() => getMenu(rid), [rid]),
+    [],
   );
 
   if (!restaurant) {
     return (
       <View style={styles.center}>
-        <Text style={styles.notFound}>Không tìm thấy nhà hàng.</Text>
+        <Text style={styles.notFound}>
+          {loading ? "Đang tải..." : error || "Không tìm thấy nhà hàng."}
+        </Text>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backText}>Quay lại</Text>
         </TouchableOpacity>
@@ -52,10 +79,12 @@ export default function RestaurantDetailScreen() {
           <Text style={styles.name}>{restaurant.name}</Text>
 
           <View style={styles.ratingRow}>
-            <Text style={styles.rating}>★ {restaurant.rating}</Text>
-            <Text style={styles.ratingDescription}>
-              Đánh giá nhà hàng
+            <Text style={styles.rating}>
+              {restaurant.rating
+                ? "★ " + restaurant.rating.toFixed(1)
+                : "Chưa có đánh giá"}
             </Text>
+            <Text style={styles.ratingDescription}>Đánh giá nhà hàng</Text>
           </View>
 
           <View style={styles.divider} />
@@ -65,24 +94,43 @@ export default function RestaurantDetailScreen() {
           <InfoRow label="Địa chỉ" value={restaurant.address} />
           <InfoRow label="Giờ mở cửa" value={restaurant.hours} />
           <InfoRow label="Điện thoại" value={restaurant.phone} />
-          <InfoRow label="Mức giá" value={
-           restaurant.priceRange ??
-          `${restaurant.price.toLocaleString("vi-VN")}đ/người`
-          } />
+          <InfoRow
+            label="Mức giá"
+            value={
+              restaurant.priceRange ??
+              `${restaurant.price.toLocaleString("vi-VN")}đ/người`
+            }
+          />
 
           <View style={styles.divider} />
 
           <Text style={styles.sectionTitle}>Giới thiệu</Text>
-          <Text style={styles.description}>
-            {restaurant.description}
-          </Text>
+          <Text style={styles.description}>{restaurant.description}</Text>
 
           <View style={styles.divider} />
 
           <Text style={styles.sectionTitle}>Thực đơn</Text>
-          <Text style={styles.description}>
-            Thông tin thực đơn sẽ được cập nhật.
-          </Text>
+          {!!menuError && <Text>{menuError}</Text>}
+          {menu.map((m) => (
+            <View key={m._id} style={{ paddingVertical: 10 }}>
+              <Text style={{ fontWeight: "700" }}>
+                {m.name} · {m.price.toLocaleString("vi-VN")}đ
+              </Text>
+              <Text>
+                {m.description} {m.isAvailable ? "" : "(Hết món)"}
+              </Text>
+            </View>
+          ))}
+          {!menu.length && !menuError && <Text>Chưa có món ăn.</Text>}
+          <Text style={styles.sectionTitle}>Đánh giá khách hàng</Text>
+          {reviews.map((r) => (
+            <View key={r._id} style={{ paddingVertical: 8 }}>
+              <Text>
+                {r.customer?.fullName ?? "Khách"} · {r.stars}/5 ★
+              </Text>
+              <Text>{r.comment}</Text>
+            </View>
+          ))}
         </View>
       </ScrollView>
 
@@ -90,21 +138,21 @@ export default function RestaurantDetailScreen() {
         <View>
           <Text style={styles.priceLabel}>Mức giá tham khảo</Text>
           <Text style={styles.price}>
-          {restaurant.priceRange ??
-          `${restaurant.price.toLocaleString("vi-VN")}đ/người`}
-        </Text>
+            {restaurant.priceRange ??
+              `${restaurant.price.toLocaleString("vi-VN")}đ/người`}
+          </Text>
         </View>
 
         <TouchableOpacity
           style={styles.bookingButton}
           onPress={() =>
-          router.push({
-          pathname: "/booking/[id]",
-          params: {
-          id: restaurant.id,
-  },
-})
-	      }
+            router.push({
+              pathname: "/booking/[id]",
+              params: {
+                id: restaurant.id,
+              },
+            })
+          }
         >
           <Text style={styles.bookingButtonText}>Đặt bàn ngay</Text>
         </TouchableOpacity>

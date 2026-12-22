@@ -1,3 +1,5 @@
+import { getAdminRecentReservations } from "@/services/admin.service";
+import { useRemote } from "@/hooks/use-remote";
 import React, { useMemo, useState } from "react";
 import {
   View,
@@ -9,7 +11,6 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 
-import { adminReservations } from "@/data/admin-data";
 import {
   AdminReservation,
   getAdminReservationStatusLabel,
@@ -23,12 +24,20 @@ const filters: { label: string; value: FilterStatus }[] = [
   { label: "Đã xác nhận", value: "confirmed" },
   { label: "Hoàn thành", value: "completed" },
   { label: "Đã hủy", value: "cancelled" },
+  { label: "Từ chối", value: "rejected" },
 ];
 
 export default function AdminReservationsScreen() {
   const router = useRouter();
 
+  const {
+    data: adminReservations,
+    loading,
+    error,
+    refresh,
+  } = useRemote(getAdminRecentReservations, []);
   const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
   const [filter, setFilter] = useState<FilterStatus>("all");
 
   const filteredReservations = useMemo(() => {
@@ -41,15 +50,32 @@ export default function AdminReservationsScreen() {
         item.customerName.toLowerCase().includes(keyword) ||
         item.restaurantName.toLowerCase().includes(keyword);
 
-      const matchesStatus =
-        filter === "all" || item.status === filter;
+      const matchesStatus = filter === "all" || item.status === filter;
 
-      return matchesSearch && matchesStatus;
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        (!dateFilter || item.date === dateFilter)
+      );
     });
-  }, [search, filter]);
+  }, [adminReservations, search, filter, dateFilter]);
 
   return (
     <View style={styles.container}>
+      {loading && <Text>Đang tải...</Text>}
+      {!!error && <Text onPress={refresh}>{error} · Thử lại</Text>}
+      <TextInput
+        style={{
+          margin: 12,
+          padding: 12,
+          borderWidth: 1,
+          borderColor: "#D1D5DB",
+          borderRadius: 8,
+        }}
+        placeholder="Lọc ngày (YYYY-MM-DD)"
+        value={dateFilter}
+        onChangeText={setDateFilter}
+      />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()}>
           <Text style={styles.backText}>‹ Quay lại</Text>
@@ -124,8 +150,17 @@ export default function AdminReservationsScreen() {
 }
 
 function ReservationCard({ item }: { item: AdminReservation }) {
+  const router = useRouter();
   return (
-    <View style={styles.card}>
+    <Pressable
+      style={styles.card}
+      onPress={() =>
+        router.push({
+          pathname: "/admin/reservation/[id]",
+          params: { id: item.id },
+        })
+      }
+    >
       <View style={styles.cardTop}>
         <Text style={styles.reservationId}>{item.id}</Text>
 
@@ -144,9 +179,7 @@ function ReservationCard({ item }: { item: AdminReservation }) {
 
       <Text style={styles.customerName}>{item.customerName}</Text>
 
-      <Text style={styles.restaurantName}>
-        🍽️ {item.restaurantName}
-      </Text>
+      <Text style={styles.restaurantName}>🍽️ {item.restaurantName}</Text>
 
       <View style={styles.infoRow}>
         <Text style={styles.infoText}>📅 {item.date}</Text>
@@ -159,7 +192,7 @@ function ReservationCard({ item }: { item: AdminReservation }) {
           {item.totalAmount.toLocaleString("vi-VN")} ₫
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

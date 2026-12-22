@@ -6,6 +6,12 @@ import mongoose, { Schema } from "mongoose";
 
 export interface IRestaurant {
   name: string;
+  category?: string;
+  price?: number;
+  bookingVersion: number;
+  bookingFee: number;
+  depositAmount: number;
+  paymentMode: "deposit" | "full";
   description?: string;
   address: string;
   phone: string;
@@ -25,6 +31,12 @@ export interface IRestaurant {
 
 const restaurantSchema = new Schema<IRestaurant>(
   {
+    category: { type: String, trim: true, default: "Khác", maxlength: 100 },
+    price: { type: Number, min: 0, default: 0 },
+    bookingVersion: { type: Number, default: 0, select: false },
+    bookingFee: { type: Number, min: 10000, default: 50000 },
+    depositAmount: { type: Number, min: 10000, default: 50000 },
+    paymentMode: { type: String, enum: ["deposit", "full"], default: "deposit" },
     name: {
       type: String,
       required: true,

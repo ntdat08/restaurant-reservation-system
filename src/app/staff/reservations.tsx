@@ -26,12 +26,15 @@ const filters: { label: string; value: FilterType }[] = [
   { label: "Đã xác nhận", value: "confirmed" },
   { label: "Hoàn thành", value: "completed" },
   { label: "Đã hủy", value: "cancelled" },
+  { label: "Từ chối", value: "rejected" },
 ];
 
 export default function StaffReservationsScreen() {
   const router = useRouter();
 
   const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState<FilterType>("all");
   const [reservations, setReservations] = useState<StaffReservation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -44,6 +47,7 @@ export default function StaffReservationsScreen() {
       const loadReservations = async () => {
         try {
           setIsLoading(true);
+          setLoadError("");
 
           const data = await getStaffReservations();
 
@@ -51,7 +55,10 @@ export default function StaffReservationsScreen() {
             setReservations(data);
           }
         } catch (error) {
-          console.error("Không thể tải danh sách đặt bàn:", error);
+          if (isActive) {
+            setReservations([]);
+            setLoadError("Không thể tải danh sách đặt bàn: " + String(error));
+          }
         } finally {
           if (isActive) {
             setIsLoading(false);
@@ -64,7 +71,7 @@ export default function StaffReservationsScreen() {
       return () => {
         isActive = false;
       };
-    }, [])
+    }, []),
   );
 
   // Tìm kiếm và lọc đặt bàn.
@@ -78,12 +85,15 @@ export default function StaffReservationsScreen() {
         item.phone.includes(keyword) ||
         item.restaurantName.toLowerCase().includes(keyword);
 
-      const matchesStatus =
-        filter === "all" || item.status === filter;
+      const matchesStatus = filter === "all" || item.status === filter;
 
-      return matchesSearch && matchesStatus;
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        (!dateFilter || item.date === dateFilter)
+      );
     });
-  }, [reservations, search, filter]);
+  }, [reservations, search, filter, dateFilter]);
 
   // Mở trang chi tiết đặt bàn.
   const handleOpenDetail = (id: string) => {
@@ -118,6 +128,22 @@ export default function StaffReservationsScreen() {
         />
       </View>
 
+      {!!loadError && (
+        <Text style={{ color: "#B91C1C", padding: 12 }}>{loadError}</Text>
+      )}
+      <TextInput
+        style={{
+          marginHorizontal: 16,
+          padding: 12,
+          borderWidth: 1,
+          borderColor: "#D1D5DB",
+          borderRadius: 8,
+          backgroundColor: "white",
+        }}
+        placeholder="Lọc ngày (YYYY-MM-DD)"
+        value={dateFilter}
+        onChangeText={setDateFilter}
+      />
       {/* Filter */}
       <ScrollView
         horizontal
@@ -161,9 +187,7 @@ export default function StaffReservationsScreen() {
         {isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#1B4332" />
-            <Text style={styles.loadingText}>
-              Đang tải dữ liệu đặt bàn...
-            </Text>
+            <Text style={styles.loadingText}>Đang tải dữ liệu đặt bàn...</Text>
           </View>
         ) : (
           <>
@@ -177,9 +201,7 @@ export default function StaffReservationsScreen() {
                 onPress={() => handleOpenDetail(item.id)}
               >
                 <View style={styles.cardHeader}>
-                  <Text style={styles.bookingId}>
-                    {item.id}
-                  </Text>
+                  <Text style={styles.bookingId}>{item.id}</Text>
 
                   <Text
                     style={[
@@ -187,27 +209,21 @@ export default function StaffReservationsScreen() {
                       item.status === "pending"
                         ? styles.pending
                         : item.status === "confirmed"
-                        ? styles.confirmed
-                        : item.status === "completed"
-                        ? styles.completed
-                        : styles.cancelled,
+                          ? styles.confirmed
+                          : item.status === "completed"
+                            ? styles.completed
+                            : styles.cancelled,
                     ]}
                   >
                     {getStatusLabel(item.status)}
                   </Text>
                 </View>
 
-                <Text style={styles.customerName}>
-                  {item.customerName}
-                </Text>
+                <Text style={styles.customerName}>{item.customerName}</Text>
 
-                <Text style={styles.info}>
-                  📞 {item.phone}
-                </Text>
+                <Text style={styles.info}>📞 {item.phone}</Text>
 
-                <Text style={styles.info}>
-                  🍽️ {item.restaurantName}
-                </Text>
+                <Text style={styles.info}>🍽️ {item.restaurantName}</Text>
 
                 <Text style={styles.info}>
                   📅 {item.date} · {item.time}
@@ -218,9 +234,7 @@ export default function StaffReservationsScreen() {
                 </Text>
 
                 <View style={styles.cardFooter}>
-                  <Text style={styles.detailText}>
-                    Xem chi tiết
-                  </Text>
+                  <Text style={styles.detailText}>Xem chi tiết</Text>
                   <Text style={styles.arrow}>›</Text>
                 </View>
               </Pressable>
@@ -230,9 +244,7 @@ export default function StaffReservationsScreen() {
               <View style={styles.empty}>
                 <Text style={styles.emptyIcon}>📭</Text>
 
-                <Text style={styles.emptyTitle}>
-                  Không tìm thấy đặt bàn
-                </Text>
+                <Text style={styles.emptyTitle}>Không tìm thấy đặt bàn</Text>
 
                 <Text style={styles.emptyText}>
                   Thử thay đổi từ khóa hoặc trạng thái lọc.

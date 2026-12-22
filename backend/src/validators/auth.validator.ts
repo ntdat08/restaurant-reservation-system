@@ -16,11 +16,11 @@ export const registerSchema = z.object({
   password: z
     .string()
     .min(8, "Password must contain at least 8 characters")
-    .max(72, "Password must not exceed 72 characters"),
+    .max(72, "Password must not exceed 72 characters").refine(v => Buffer.byteLength(v, "utf8") <= 72, "Password exceeds bcrypt byte limit"),
 
   phone: z
     .string()
-    .trim()
+    .trim().max(20)
     .optional(),
 });
 
@@ -33,7 +33,7 @@ export const loginSchema = z.object({
 
   password: z
     .string()
-    .min(1, "Password is required"),
+    .min(1, "Password is required").max(72).refine(v => Buffer.byteLength(v, "utf8") <= 72),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

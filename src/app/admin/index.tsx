@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -61,6 +61,7 @@ export default function AdminDashboard() {
     AdminReservation[]
   >([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useFocusEffect(
     useCallback(() => {
@@ -69,6 +70,7 @@ export default function AdminDashboard() {
       const loadDashboard = async () => {
         try {
           setIsLoading(true);
+          setLoadError("");
 
           const [overviewData, reservationData] = await Promise.all([
             getAdminOverview(),
@@ -79,8 +81,11 @@ export default function AdminDashboard() {
             setOverview(overviewData);
             setRecentReservations(reservationData.slice(0, 4));
           }
-        } catch (error) {
-          console.error("Lỗi tải Admin Dashboard:", error);
+        } catch {
+          if (isActive)
+            setLoadError(
+              "Không thể tải số liệu thật. Kiểm tra kết nối máy chủ.",
+            );
         } finally {
           if (isActive) setIsLoading(false);
         }
@@ -91,7 +96,7 @@ export default function AdminDashboard() {
       return () => {
         isActive = false;
       };
-    }, [])
+    }, []),
   );
 
   const today = new Date().toLocaleDateString("vi-VN");
@@ -123,14 +128,24 @@ export default function AdminDashboard() {
         color: "#FCE8E6",
       },
     ],
-    [overview]
+    [overview],
   );
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Pressable
+        onPress={() =>
+          router.push({
+            pathname: "/operations/[kind]",
+            params: { kind: "admin" },
+          })
+        }
+      >
+        <Text style={{ padding: 14, color: "#166534", fontWeight: "700" }}>
+          Quản lý vận hành · Bàn, menu, đơn món, thanh toán ›
+        </Text>
+      </Pressable>
+      {!!loadError && <Text style={{ color: "#B91C1C" }}>{loadError}</Text>}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={styles.headerText}>
@@ -168,15 +183,9 @@ export default function AdminDashboard() {
         ) : (
           <View style={styles.statisticsGrid}>
             {statistics.map((item) => (
-              <View
-                key={item.label}
-                style={styles.statCard}
-              >
+              <View key={item.label} style={styles.statCard}>
                 <View
-                  style={[
-                    styles.statIconBox,
-                    { backgroundColor: item.color },
-                  ]}
+                  style={[styles.statIconBox, { backgroundColor: item.color }]}
                 >
                   <Text style={styles.statIcon}>{item.icon}</Text>
                 </View>
@@ -197,11 +206,7 @@ export default function AdminDashboard() {
             value={overview.totalCustomers}
             icon="👤"
           />
-          <DetailRow
-            label="Nhân viên"
-            value={overview.totalStaff}
-            icon="🧑‍💼"
-          />
+          <DetailRow label="Nhân viên" value={overview.totalStaff} icon="🧑‍💼" />
           <DetailRow
             label="Nhà hàng đang hoạt động"
             value={overview.activeRestaurants}
@@ -222,7 +227,7 @@ export default function AdminDashboard() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Doanh thu mẫu</Text>
+        <Text style={styles.sectionTitle}>Tiền thu ròng</Text>
 
         <View style={styles.revenueCard}>
           <Text style={styles.revenueLabel}>
@@ -232,7 +237,7 @@ export default function AdminDashboard() {
             {formatCurrency(overview.totalRevenue)}
           </Text>
           <Text style={styles.revenueNote}>
-            Số liệu minh họa từ dữ liệu mẫu.
+            Tiền thu đã xác minh trừ khoản hoàn tiền.
           </Text>
         </View>
       </View>
@@ -241,9 +246,7 @@ export default function AdminDashboard() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Đặt bàn gần đây</Text>
 
-          <Pressable
-            onPress={() => router.push("/admin/reservations")}
-          >
+          <Pressable onPress={() => router.push("/admin/reservations")}>
             <Text style={styles.viewAll}>Xem tất cả ›</Text>
           </Pressable>
         </View>
@@ -252,9 +255,7 @@ export default function AdminDashboard() {
           <ActivityIndicator color="#1B4332" />
         ) : recentReservations.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>
-              Chưa có dữ liệu đặt bàn.
-            </Text>
+            <Text style={styles.emptyText}>Chưa có dữ liệu đặt bàn.</Text>
           </View>
         ) : (
           recentReservations.map((item) => (
@@ -275,13 +276,9 @@ export default function AdminDashboard() {
                 </Text>
               </View>
 
-              <Text style={styles.customerName}>
-                {item.customerName}
-              </Text>
+              <Text style={styles.customerName}>{item.customerName}</Text>
 
-              <Text style={styles.reservationInfo}>
-                {item.restaurantName}
-              </Text>
+              <Text style={styles.reservationInfo}>{item.restaurantName}</Text>
 
               <Text style={styles.reservationInfo}>
                 {item.date} · {item.time} · {item.guests} khách
@@ -331,12 +328,8 @@ export default function AdminDashboard() {
       </View>
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          Restaurant Reservation System
-        </Text>
-        <Text style={styles.footerSubtext}>
-          Administration Dashboard
-        </Text>
+        <Text style={styles.footerText}>Restaurant Reservation System</Text>
+        <Text style={styles.footerSubtext}>Administration Dashboard</Text>
       </View>
     </ScrollView>
   );
@@ -375,10 +368,7 @@ function MenuItem({
 }) {
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.menuCard,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.menuCard, pressed && styles.pressed]}
       onPress={onPress}
     >
       <Text style={styles.menuIcon}>{icon}</Text>
