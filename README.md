@@ -1,126 +1,557 @@
-# Restaurant Reservation System
+# Restaurant Reservation and Management System
 
-Ứng dụng đặt bàn nhà hàng đa nền tảng (Expo/React Native) và REST API Node.js + Express + TypeScript + MongoDB Atlas/Mongoose.
+A cross-platform restaurant reservation and management application built with **React Native, Expo, Node.js, Express, TypeScript, and MongoDB**.
 
-## 1. Chạy trên máy cá nhân
+The system provides an integrated platform for customers to discover restaurants, make table reservations, pre-order food, manage invoices and payments, and interact with an AI-powered chatbot. It also provides dedicated management features for restaurant staff and administrators.
 
-**Yêu cầu:** Node.js 22.13+ (khuyến nghị Node.js 24), npm, MongoDB Atlas hoặc MongoDB replica set. Backend sử dụng MongoDB transaction; MongoDB standalone không được hỗ trợ.
+---
 
-### Backend
+## Table of Contents
 
-Mở terminal tại thư mục gốc:
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [User Roles](#user-roles)
+- [Technology Stack](#technology-stack)
+- [System Architecture](#system-architecture)
+- [Prerequisites](#prerequisites)
+- [Installation and Setup](#installation-and-setup)
+  - [1. Clone the Repository](#1-clone-the-repository)
+  - [2. Backend Setup](#2-backend-setup)
+  - [3. Frontend Setup](#3-frontend-setup)
+  - [4. Run the Application](#4-run-the-application)
+- [Environment Configuration](#environment-configuration)
+- [Application Usage](#application-usage)
+- [Testing](#testing)
+- [Project Documentation](#project-documentation)
+- [Security and Configuration Notes](#security-and-configuration-notes)
+- [Known Limitations](#known-limitations)
+- [Contributors](#contributors)
+- [License](#license)
 
-```bash
-cd backend
-npm ci
-```
+---
 
-Sao chép `.env.example` thành `.env` (Windows PowerShell: `Copy-Item .env.example .env`; macOS/Linux: `cp .env.example .env`).
+## Overview
 
-Điền các biến bắt buộc:
-- `MONGODB_URI`: connection string của database ứng dụng trên MongoDB Atlas. Cho phép IP kết nối trong Atlas Network Access; cấp quyền tối thiểu trên database này.
-- `JWT_SECRET`: chuỗi bí mật ngẫu nhiên dài tối thiểu 32 ký tự. Tạo bằng `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-- `PORT=5000`. Các biến Gemini/VNPAY là tùy chọn khi khởi động, nhưng cần để dùng tính năng tương ứng.
+The **Restaurant Reservation and Management System** is designed to simplify the restaurant reservation process and improve daily restaurant operations.
 
-Tạo tài khoản Admin lần đầu: điền `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` trong `backend/.env`, sau đó:
+Customers can browse available restaurants, check table availability, make reservations, pre-order food, and manage their booking information through a cross-platform application.
 
-```bash
-npm run create-admin
-npm run dev
-```
+Restaurant staff can manage reservations, check in customers, process food orders, and update reservation statuses. Administrators can manage users, restaurants, tables, menus, reviews, and business reports.
 
-Hoặc chạy bản build:
+The project also includes integrations with the **VNPAY Sandbox payment gateway** and the **Google Gemini API** to support online payment workflows and AI-powered restaurant assistance.
 
-```bash
-npm run build
-npm start
-```
+The application consists of two main components:
 
-Mở `http://localhost:5000/api/health`. Phải thấy `success: true`, `database: connected`.
+- **Frontend:** A cross-platform mobile and web application built with React Native and Expo.
+- **Backend:** A RESTful API built with Node.js, Express, TypeScript, and MongoDB.
+
+## Key Features
+
+### 1. Customer Features
+
+- Create an account and log in securely.
+- View and explore available restaurants.
+- Search for restaurants and browse restaurant information.
+- View restaurant details, opening hours, tables, and menus.
+- Check table availability based on reservation date, time, and number of guests.
+- Create, view, and manage table reservations.
+- Pre-order food and manage order details.
+- View invoices and payment information.
+- Make prepayments through the VNPAY Sandbox integration.
+- Submit restaurant reviews after completing a reservation.
+- Receive and manage in-app notifications.
+- Ask the AI chatbot for restaurant and menu information.
+
+### 2. Staff Features
+
+- Access the staff dashboard.
+- View and manage restaurant reservations.
+- Confirm, reject, or cancel reservations according to business rules.
+- Check in customers.
+- View and process customer food orders.
+- Update order statuses.
+- Complete reservations after the required operations have been performed.
+
+### 3. Admin Features
+
+- Access the administration dashboard.
+- Manage user accounts and user roles.
+- Manage restaurant information.
+- Create and manage restaurant tables.
+- Manage food categories and menu items.
+- Review and moderate customer reviews.
+- View business overview and reports.
+- Process eligible refund requests through the VNPAY Sandbox integration.
+
+### 4. Payment Integration
+
+- Support configurable prepayment policies for each restaurant.
+- Support deposit-based or full-prepayment configurations.
+- Generate invoices based on reservation fees and food orders.
+- Integrate with the VNPAY Sandbox payment gateway.
+- Verify payment results through signed server-to-server callbacks and transaction queries.
+- Support refund requests and administrative refund processing.
+
+**Note:** The current payment integration is intended for Sandbox testing. It does not represent a production payment service or process real customer payments.
+
+### 5. AI Chatbot
+
+- Integrate the Google Gemini API.
+- Answer questions about restaurant information and menu items.
+- Provide restaurant-related assistance through a conversational interface.
+- Use public restaurant and menu information as the chatbot's context.
+
+The chatbot is designed for informational purposes and does not directly modify reservations, orders, payments, or user accounts.
+
+---
+
+## User Roles
+
+The system defines three primary user roles:
+
+| Role | Description |
+|---|---|
+| Customer | Browses restaurants, makes reservations, orders food, views invoices, makes payments, and submits reviews. |
+| Staff | Handles reservations, customer check-ins, food orders, and daily restaurant operations. |
+| Admin | Manages users, restaurants, tables, menus, reviews, and system reports. |
+
+---
+
+## Technology Stack
 
 ### Frontend
 
-Mở terminal khác tại **thư mục gốc** dự án:
+| Technology | Purpose |
+|---|---|
+| React Native | Building the cross-platform application interface. |
+| Expo | Application development and platform support. |
+| TypeScript | Type-safe application development. |
+| Expo Router | File-based navigation and route management. |
+| Axios | Communicating with the backend REST API. |
+| Expo SecureStore | Secure token storage on supported native platforms. |
+| AsyncStorage | Client-side storage for the web platform. |
+
+### Backend
+
+| Technology | Purpose |
+|---|---|
+| Node.js | JavaScript runtime environment. |
+| Express.js | Building RESTful API endpoints. |
+| TypeScript | Type-safe backend development. |
+| Mongoose | MongoDB object modeling and database operations. |
+| JSON Web Token (JWT) | Authentication and session authorization. |
+| bcryptjs | Password hashing. |
+| Zod | Request data validation. |
+
+### External Services
+
+| Service | Purpose |
+|---|---|
+| MongoDB Atlas | Cloud database hosting. |
+| Google Gemini API | AI-powered chatbot functionality. |
+| VNPAY Sandbox | Online payment and refund workflow testing. |
+
+### Development Tools
+
+- Visual Studio Code
+- Git and GitHub
+- npm
+- Expo CLI
+- ESLint
+- TypeScript Compiler
+
+---
+
+## System Architecture
+
+The application follows a client-server architecture.
+
+1. The React Native application provides the user interface for Customer, Staff, and Admin.
+2. The frontend communicates with the backend through RESTful API requests.
+3. The Express backend handles authentication, authorization, business logic, and data validation.
+4. MongoDB stores application data, including users, restaurants, tables, reservations, menus, orders, invoices, payments, reviews, and notifications.
+5. External services are integrated through the backend when required.
+
+**Architecture overview:**
+
+```text
++--------------------------------------+
+|         Frontend Application         |
+|       React Native + Expo            |
+|                                      |
+|   Customer | Staff | Admin           |
++------------------+-------------------+
+                   |
+                   | HTTP / REST API
+                   |
++------------------v-------------------+
+|             Backend API              |
+|       Node.js + Express + TS          |
+|                                      |
+| Authentication | Authorization       |
+| Reservation    | Order Management    |
+| Invoice        | Payment Processing  |
+| Chatbot        | Notifications       |
++----------+----------------+----------+
+           |                |
+           |                |
++----------v------+  +------v-----------+
+|    MongoDB      |  | External Services|
+|    Mongoose     |  |                  |
+|                 |  | Gemini API       |
+| Application    |  | VNPAY Sandbox    |
+| Data            |  |                  |
++-----------------+  +------------------+
+```
+
+---
+
+## Prerequisites
+
+Before installing the project, make sure the following tools and services are available:
+
+- **Node.js:** Version 22.13 or later (Node.js 24 is recommended).
+- **npm:** Installed with Node.js.
+- **MongoDB:** MongoDB Atlas or a MongoDB replica set.
+- **Git:** For cloning and managing the repository.
+- **Expo Go:** Required when testing on a compatible Android or iOS device.
+- **Code Editor:** Visual Studio Code or another preferred editor.
+
+**Important:** The backend uses MongoDB transactions. A standalone MongoDB server is not supported; use MongoDB Atlas or a properly configured replica set.
+
+---
+
+## Installation and Setup
+
+### 1. Clone the Repository
+
+Open a terminal and run:
+
+```bash
+git clone https://github.com/ntdat08/restaurant-reservation-system.git
+cd restaurant-reservation-system
+```
+
+### 2. Backend Setup
+
+Navigate to the backend directory:
+
+```bash
+cd backend
+npm ci
+```
+
+Create the backend environment file from the example:
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**macOS / Linux:**
+
+```bash
+cp .env.example .env
+```
+
+Open `backend/.env` and configure the required environment variables.
+
+At minimum, configure:
+
+- `MONGODB_URI`: MongoDB connection string.
+- `JWT_SECRET`: A strong secret key containing at least 32 characters.
+- `PORT`: Backend server port. The default project configuration uses `5000`.
+
+Generate a secure JWT secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+To create the initial administrator account, configure the following variables in `backend/.env`:
+
+- `ADMIN_NAME`
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+
+Then run:
+
+```bash
+npm run create-admin
+```
+
+Start the backend development server:
+
+```bash
+npm run dev
+```
+
+The backend should now be available at:
+
+```text
+http://localhost:5000
+```
+
+Check the backend health endpoint:
+
+```text
+http://localhost:5000/api/health
+```
+
+A successful response should indicate:
+
+- `success: true`
+- `database: connected`
+
+### 3. Frontend Setup
+
+Open a **new terminal** at the project root directory:
 
 ```bash
 npm ci
 ```
 
-Sao chép `.env.example` thành `.env`. Đặt `EXPO_PUBLIC_API_URL=http://localhost:5000/api` nếu chạy web cùng máy. Với Expo Go trên điện thoại cùng Wi-Fi, thay localhost bằng **IP LAN của máy chạy backend**, giữ `/api` ở cuối. Không đưa MongoDB URI, Gemini Key hoặc VNPAY secret vào biến Expo public.
+Create the frontend environment file:
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**macOS / Linux:**
+
+```bash
+cp .env.example .env
+```
+
+Configure the backend API address in the root `.env` file:
+
+```env
+EXPO_PUBLIC_API_URL=http://localhost:5000/api
+```
+
+The address above is suitable when the frontend runs on the same computer as the backend.
+
+If you test the application on a physical mobile device using Expo Go, replace `localhost` with the local IPv4 address of the computer running the backend.
+
+For example:
+
+```env
+EXPO_PUBLIC_API_URL=http://192.168.1.10:5000/api
+```
+
+Replace the example IP address with your computer's actual IPv4 address.
+
+On Windows, find the IPv4 address by running:
+
+```powershell
+ipconfig
+```
+
+Make sure the computer and mobile device are connected to the same Wi-Fi network.
+
+### 4. Run the Application
+
+Start the frontend from the project root:
 
 ```bash
 npm start
 ```
 
-Nhấn `w` để chạy web hoặc dùng Expo Go tương thích SDK 58. Nếu điện thoại không kết nối được, kiểm tra firewall, LAN IP và cùng mạng Wi-Fi.
+Expo will display the available development options.
 
-## 2. Trình tự demo dự án (không sử dụng dữ liệu giả trong app)
+- Press `w` to open the web application.
+- Scan the QR code using Expo Go on a compatible Android or iOS device.
 
-1. Đăng nhập Admin. Mở **Quản trị vận hành** → Danh mục. Tạo nhà hàng với giờ mở/đóng cửa, số tiền phí đặt bàn, mức cọc và cách thanh toán; tạo bàn, món ăn.
-2. Đăng ký hai tài khoản Customer. Admin vào Quản lý tài khoản, chuyển một tài khoản thành Staff. Đăng nhập lại Staff vì thay đổi quyền làm JWT cũ mất hiệu lực.
-3. Customer chọn nhà hàng, ngày, giờ, số khách rồi chọn bàn khả dụng. Nhấn đặt bàn. Yêu cầu ở trạng thái pending. Không tải lại dữ liệu mẫu/AsyncStorage.
-4. Mở chi tiết lượt đặt → Đặt món · Hóa đơn · Thanh toán · Đánh giá. Chọn món, ghi chú và lưu đơn trước **khi phát hành hóa đơn**. Sau khi hóa đơn phát hành, đơn món bị khóa nhằm giữ nguyên số tiền.
-5. Thanh toán **VNPAY Sandbox**. Mở lại ứng dụng và bấm Kiểm tra trạng thái. Backend chỉ ghi nhận paid từ IPN hoặc kết quả QueryDr có chữ ký hợp lệ. Chỉ khi đã trả trước Staff mới xác nhận.
-6. Staff xem đặt bàn, xác nhận, check-in (từ 30 phút trước giờ đặt đến trước giờ kết thúc), xử lý đơn món theo trình tự, hoàn thành lượt đặt. Customer có thể đánh giá một lần sau khi hoàn thành.
-7. Customer xem lịch sử hóa đơn và thông báo, hỏi chatbot AI. Admin kiểm duyệt đánh giá và xem báo cáo.
-8. Thử hai khách đặt cùng bàn trong khoảng trùng nhau: Backend từ chối yêu cầu đến sau bằng 409. Hủy trước giờ bắt đầu, nếu đã thu tiền sẽ tạo yêu cầu hoàn tiền; Admin xử lý qua VNPAY Sandbox.
+**Important:** Keep the backend server running while using the application. If the frontend cannot connect to the backend, check the API URL, network connection, and firewall settings.
 
-## 3. Các quyết định nghiệp vụ có thể thay đổi
+---
 
-- **Múi giờ:** Asia/Ho_Chi_Minh (UTC+7), đặt bàn 120 phút; hỗ trợ giờ qua đêm (ví dụ 20:00–03:00). Khoảng thời gian dạng [startAt, endAt), hai lượt tiếp giáp được phép.
-- **Trả trước:** chọn `deposit` (cọc) hoặc `full` (toàn bộ) theo từng nhà hàng; mặc định cọc và phí đặt bàn 50.000 VND để chạy thử. Đây là giá cấu hình, không phải mức phí kinh doanh đã được nhóm chốt. Admin sửa trước sử dụng. Phí đặt bàn + tổng tiền món = tổng hóa đơn; cọc tối đa bằng tổng hóa đơn. `balanceDue` chỉ theo dõi phần còn lại sau tiền trả trước; chưa thu online lần hai.
-- Một lượt đặt có tối đa một đơn đặt món và một hóa đơn. Đơn món được sửa khi pending và chưa có hóa đơn. Giá món lưu tại thời điểm đặt/sửa và không lấy giá từ client. Không thay đổi hóa đơn đã phát hành.
-- Pending/confirmed giữ bàn theo khoảng thời gian, không chuyển trạng thái bàn thành booked. Hủy/từ chối giải phóng khoảng đặt; chặn chỉnh giờ, giảm sức chứa hoặc bảo trì/ngừng hoạt động nếu còn lượt đặt liên quan chưa kết thúc.
-- Customer chỉ hủy pending/confirmed trước giờ bắt đầu, chưa check-in; Staff/Admin có thể hủy trước check-in. Chuyển trạng thái theo quy trình, không cho nhảy tùy ý. Staff/Admin có quyền vận hành tất cả nhà hàng, theo yêu cầu hiện tại; nếu sau này quản lý nhiều chi nhánh độc lập cần thêm phân quyền theo chi nhánh.
-- Logout và đổi quyền/khóa tài khoản thu hồi mọi JWT của tài khoản; token phát hành từ phiên bản cũ cần đăng nhập lại.
-- Hoàn tiền: đã thanh toán rồi hủy/từ chối thì invoice được đánh dấu voided và refundStatus requested. Admin gửi hoàn tiền toàn bộ khoản đã trả trước qua API VNPAY Sandbox. Kết quả chưa xác minh hoặc timeout đưa vào processing/review và không tự thử lại để tránh hoàn tiền hai lần; đối soát trực tiếp với cổng trước khi xử lý thêm.
-- Doanh thu Dashboard là **tiền đã nhận qua cổng trừ tiền hoàn đã xác minh**, không phải tổng hóa đơn hoặc doanh thu kế toán/phần cọc chưa chuyển thành doanh thu.
+## Environment Configuration
 
-## 4. Tích hợp Gemini & VNPAY Sandbox
+The project uses separate environment files for the frontend and backend.
 
-### Gemini
+| File | Purpose |
+|---|---|
+| `.env` | Frontend configuration, including the public backend API URL. |
+| `backend/.env` | Backend configuration, including database credentials, JWT secret, and external service credentials. |
 
-Tạo API Key trong Google AI Studio, điền `GEMINI_API_KEY` và `GEMINI_MODEL=gemini-3.5-flash-lite` vào `backend/.env` (model phải được dự án Google của bạn cấp quyền). Chạy `npm run check:integrations -- gemini` trong backend để gửi một câu thử ngắn và xác nhận API trả lời. Chatbot cho chọn nhà hàng và gửi tối đa 4 lượt hội thoại trước; không lưu chat vào DB. Backend dùng Gemini REST API, cung cấp thông tin công khai từ MongoDB (nhà hàng, món còn, giá), không cung cấp dữ liệu tài khoản/đặt bàn cá nhân và không cho mô hình sử dụng công cụ ghi dữ liệu. Chatbot có thể trả lời sai/hallucinate; khách phải xem dữ liệu chính thức trong app.
+The repository provides example files:
 
-### VNPAY
+- `.env.example`
+- `backend/.env.example`
 
-Đăng ký thông tin Sandbox tại [VNPAY developer](https://sandbox.vnpayment.vn/devreg/). Điền mã website và hash secret riêng từ VNPAY vào backend. Endpoint thanh toán cố định ở sandbox, không dùng tiền thật. Cấu hình:
-- Return URL: `https://<public-backend>/api/payments/vnpay/return` (thông báo, KHÔNG xác nhận).
-- IPN URL đăng ký tại cổng: `https://<public-backend>/api/payments/vnpay/ipn` (server-to-server, bắt buộc Backend truy cập được từ VNPAY qua HTTPS).
-- `VNPAY_SERVER_IP`: IP outbound server công khai dùng cho API QueryDr và refund theo yêu cầu VNPAY.
-- Cấu hình origin cho frontend triển khai: `CORS_ORIGINS=https://your-frontend.example`.
+Optional integrations require additional backend configuration:
 
-**Không tự bấm thanh toán thành công từ Frontend và không tạo IPN giả ngoài test.** Backend kiểm tra HMAC-SHA512, mã merchant, TxnRef, số tiền × 100, trạng thái giao dịch; idempotency và unique index đảm bảo replay không ghi nhận tiền lần nữa. Nếu IPN chưa về, chọn Kiểm tra trạng thái trực tiếp VNPAY để Backend dùng QueryDr (Customer chỉ giao dịch mình; Staff/Admin tất cả; mỗi giao dịch tối đa một lần/30s). QueryDr xác minh HMAC, merchant, TxnRef, loại giao dịch, số tiền; chỉ kết quả thành công rõ ràng mới ghi nhận paid. QueryDr trạng thái 02 chỉ mở retry sau khi link hết hạn. Không tìm thấy giao dịch hoặc trạng thái chưa rõ vẫn processing, cần đối soát thủ công. Hoàn tiền chưa rõ kết quả tiếp tục khóa, không gửi lại tự động. Xem [hướng dẫn chạy thử Gemini và VNPAY](docs/CHATBOT-PAYMENT.md).
+### Google Gemini API
 
-Tài liệu kỹ thuật đã đối chiếu: [VNPAY payment/IPN](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html), [VNPAY query/refund](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html), [Gemini API](https://ai.google.dev/gemini-api/docs), [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/).
+Configure the Gemini API key and model in `backend/.env`:
 
-## 5. Kiểm thử trước khi push GitHub
+```env
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=your_available_gemini_model
+```
+
+Use a model that is available to your Google AI Studio project.
+
+### VNPAY Sandbox
+
+Configure the VNPAY Sandbox credentials and related settings in `backend/.env` according to the provided backend example and VNPAY developer documentation.
+
+The integration requires the appropriate merchant information, hash secret, callback configuration, and server networking settings.
+
+For actual IPN testing, the backend must be reachable by VNPAY through a public HTTPS endpoint.
+
+For detailed configuration instructions, refer to [CHATBOT-PAYMENT.md](docs/CHATBOT-PAYMENT.md).
+
+**Security warning:** Never commit real API keys, database credentials, JWT secrets, or VNPAY credentials to GitHub.
+
+---
+
+## Application Usage
+
+The following workflow provides a general guide for demonstrating the system.
+
+### 1. Administrator Setup
+
+1. Log in using the initial Admin account.
+2. Create a restaurant and configure its information.
+3. Set restaurant opening hours and reservation policies.
+4. Create restaurant tables.
+5. Add food categories and menu items.
+6. Create Customer accounts and assign the Staff role to an appropriate account when needed.
+
+After changing a user's role, that user should log in again because previously issued authentication tokens are invalidated.
+
+### 2. Customer Reservation
+
+1. Register or log in as a Customer.
+2. Browse the available restaurants.
+3. Select a restaurant and view its information.
+4. Choose a reservation date, time, and number of guests.
+5. Check available tables.
+6. Select a suitable table and submit the reservation.
+7. Open the reservation details to view its current status.
+
+### 3. Food Ordering and Payment
+
+1. Open the reservation details.
+2. Select food items from the restaurant menu.
+3. Review and save the pre-order.
+4. Generate the invoice.
+5. Proceed to the VNPAY Sandbox checkout.
+6. Return to the application and check the payment status.
+
+The backend verifies payment results through signed VNPAY notifications or transaction queries. A return page alone is not treated as proof of successful payment.
+
+### 4. Staff Operations
+
+1. Log in as Staff.
+2. View the reservation list.
+3. Review and confirm eligible reservations.
+4. Check in customers according to the reservation time.
+5. View and process food orders.
+6. Update order statuses.
+7. Complete the reservation after all required operations have been completed.
+
+### 5. Admin Operations
+
+1. Log in as Admin.
+2. Manage user accounts and roles.
+3. Update restaurant, table, and menu information.
+4. Moderate customer reviews.
+5. View business reports.
+6. Process eligible refund requests through the Sandbox payment integration.
+
+---
+
+## Testing
+
+The project includes frontend and backend checks to verify code quality and core application behavior.
+
+### Frontend Checks
+
+Run these commands from the project root:
 
 ```bash
-# root
 npm run lint
 npx tsc --noEmit
-# backend
-cd backend
+```
+
+To generate a web production bundle:
+
+```bash
+npx expo export --platform web
+```
+
+### Backend Checks
+
+Run these commands from the `backend` directory:
+
+```bash
 npm run type-check
 npm run build
 npm test
 ```
 
-Kiểm thử tích hợp có database: ghi `TEST_MONGODB_URI` vào `backend/.env` với **cluster kiểm thử có quyền tạo/xóa database**, không dùng URI production. Test tự tạo database ngẫu nhiên `restaurant_test_<uuid>`, chạy luồng và dọn database đó. 
+### Integration Testing
+
+Integration tests require a separate MongoDB test database configured through `TEST_MONGODB_URI`.
+
+Configure this variable in `backend/.env` using a test database with permission to create and delete databases, then run:
+
 ```bash
 npm run test:integration
 ```
 
-Nếu không có TEST_MONGODB_URI test được đánh dấu SKIP, chưa phải pass. Chữ ký IPN trong integration test chỉ là fixture VNPAY giả lập dành riêng cho test, không gọi cổng thật.
+**Important:** Do not use a production database for integration tests. If `TEST_MONGODB_URI` is not configured, the integration tests are skipped. A skipped test must not be considered a passed test.
 
-**Kết quả kiểm tra bàn giao**: xem `docs/VALIDATION.md`. Chưa có thông tin kết nối MongoDB Atlas thật, mã Gemini, VNPAY Sandbox; không chạy giao dịch online, không đưa bí mật vào ZIP, không thay đổi database hoặc push GitHub.
+For the recorded verification results and detailed testing limitations, see [VALIDATION.md](docs/VALIDATION.md).
 
-**Nếu đã có dữ liệu backend cũ:** sao lưu trước. Không tự chuyển các bản ghi đặt bàn AsyncStorage/dữ liệu mẫu ở frontend sang MongoDB (tránh tạo lịch đặt giả). Kiểm tra booking pending/confirmed bị trùng từ phiên bản cũ, nếu có phải xử lý thủ công trước demo. Kiểm tra index được tạo khi backend khởi động; không tắt autoIndex khi chưa có quy trình tạo index thay thế.
+---
 
-## 6. Tài liệu
+## Project Documentation
 
-- [API contract](docs/API.md)
-- [Kiểm tra và giới hạn bàn giao](docs/VALIDATION.md)
-- `backend/tests`: kiểm thử unit, HTTP, integration (MongoDB replica set).
-- `.env.example` và `backend/.env.example`: cấu hình mẫu không chứa bí mật.
+Additional technical documents are available in the `docs` directory:
+
+| Document | Description |
+|---|---|
+| [API.md](docs/API.md) | Backend REST API endpoints, request/response contracts, and business rules. |
+| [VALIDATION.md](docs/VALIDATION.md) | Verification results, testing status, and known limitations. |
+| [CHATBOT-PAYMENT.md](docs/CHATBOT-PAYMENT.md) | Configuration and testing instructions for Gemini and VNPAY Sandbox. |
+
+The project also includes environment example files for frontend and backend configuration.
+
+---
+
+## Security and Configuration Notes
+
+- Passwords are hashed before being stored in the database.
+- JWT authentication is used to identify authenticated users.
+- Role-based access control restricts operations according to Customer, Staff, and Admin permissions.
+- Backend request validation is implemented using Zod.
+- Payment notifications and transaction queries are verified on the backend.
+- Sensitive credentials must be stored in environment variables and must never be exposed through frontend public environment variables.
+- MongoDB transactions and reservation conflict checks help prevent overlapping bookings for the same table.
+
+---
+
+## Known Limitations
+
+The current project is a course project and has several limitations that should be considered:
+
+- VNPAY integration is configured for Sandbox testing and has not been verified as a production payment service.
+- Actual Gemini API behavior depends on a valid API key and an available model; live integration testing must be performed with valid credentials.
+- Full database integration testing requires a separate MongoDB test environment.
+- In-app notifications are supported, but push notifications are not currently implemented.
+- Staff and Admin permissions are not restricted to individual restaurant branches.
+- The chatbot provides informational responses and may occasionally generate inaccurate information.
+- Additional security, scalability, and deployment testing is required before production use.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
