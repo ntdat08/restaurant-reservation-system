@@ -1,3 +1,7 @@
+import api from "@/services/api";
+import { showAppAlert } from "@/utils/app-alert";
+import { getAdminUsers } from "@/services/admin.service";
+import { useRemote } from "@/hooks/use-remote";
 import React, { useMemo, useState } from "react";
 import {
   View,
@@ -9,21 +13,21 @@ import {
   StatusBar,
 } from "react-native";
 
-import {
-  adminUsers,
-  AdminUser,
-  AdminUserRole,
-  getAdminRoleLabel,
-} from "@/data/admin-data";
+import { AdminUser, AdminUserRole, getAdminRoleLabel } from "@/data/admin-data";
 
 type RoleFilter = "all" | AdminUserRole;
 type StatusFilter = "all" | "active" | "inactive";
 
 export default function AdminUsersScreen() {
+  const {
+    data: adminUsers,
+    loading,
+    error,
+    refresh,
+  } = useRemote(getAdminUsers, []);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
-  const [statusFilter, setStatusFilter] =
-    useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const filteredUsers = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -35,8 +39,7 @@ export default function AdminUsersScreen() {
         user.phone.includes(keyword) ||
         user.id.toLowerCase().includes(keyword);
 
-      const matchesRole =
-        roleFilter === "all" || user.role === roleFilter;
+      const matchesRole = roleFilter === "all" || user.role === roleFilter;
 
       const matchesStatus =
         statusFilter === "all" ||
@@ -45,7 +48,7 @@ export default function AdminUsersScreen() {
 
       return matchesSearch && matchesRole && matchesStatus;
     });
-  }, [search, roleFilter, statusFilter]);
+  }, [adminUsers, search, roleFilter, statusFilter]);
 
   const getRoleColor = (role: AdminUserRole) => {
     switch (role) {
@@ -62,9 +65,7 @@ export default function AdminUsersScreen() {
     <View key={user.id} style={styles.userCard}>
       <View style={styles.userHeader}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {user.fullName.charAt(0)}
-          </Text>
+          <Text style={styles.avatarText}>{user.fullName.charAt(0)}</Text>
         </View>
 
         <View style={styles.userMainInfo}>
@@ -75,9 +76,7 @@ export default function AdminUsersScreen() {
         <View
           style={[
             styles.statusBadge,
-            user.isActive
-              ? styles.activeBadge
-              : styles.inactiveBadge,
+            user.isActive ? styles.activeBadge : styles.inactiveBadge,
           ]}
         >
           <Text
@@ -92,12 +91,8 @@ export default function AdminUsersScreen() {
       </View>
 
       <View style={styles.userDetails}>
-        <Text style={styles.detailText}>
-          Email: {user.email}
-        </Text>
-        <Text style={styles.detailText}>
-          Điện thoại: {user.phone}
-        </Text>
+        <Text style={styles.detailText}>Email: {user.email}</Text>
+        <Text style={styles.detailText}>Điện thoại: {user.phone}</Text>
       </View>
 
       <View style={styles.userFooter}>
@@ -107,22 +102,53 @@ export default function AdminUsersScreen() {
             { backgroundColor: `${getRoleColor(user.role)}15` },
           ]}
         >
-          <Text
-            style={[
-              styles.roleText,
-              { color: getRoleColor(user.role) },
-            ]}
-          >
+          <Text style={[styles.roleText, { color: getRoleColor(user.role) }]}>
             {getAdminRoleLabel(user.role)}
           </Text>
         </View>
       </View>
+      {user.role !== "admin" && (
+        <View style={{ flexDirection: "row", gap: 16, paddingTop: 12 }}>
+          <Text
+            style={{ color: "#166534" }}
+            onPress={async () => {
+              try {
+                await api.patch("/admin/users/" + user.id, {
+                  isActive: !user.isActive,
+                });
+                refresh();
+              } catch (e) {
+                showAppAlert("Lỗi", String(e));
+              }
+            }}
+          >
+            {user.isActive ? "Khóa" : "Mở khóa"}
+          </Text>
+          <Text
+            style={{ color: "#166534" }}
+            onPress={async () => {
+              try {
+                await api.patch("/admin/users/" + user.id, {
+                  role: user.role === "customer" ? "staff" : "customer",
+                });
+                refresh();
+              } catch (e) {
+                showAppAlert("Lỗi", String(e));
+              }
+            }}
+          >
+            {user.role === "customer" ? "Cấp quyền Staff" : "Chuyển Customer"}
+          </Text>
+        </View>
+      )}
     </View>
   );
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      {loading && <Text>Đang tải...</Text>}
+      {!!error && <Text onPress={refresh}>{error} · Thử lại</Text>}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -136,12 +162,8 @@ export default function AdminUsersScreen() {
         </View>
 
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>
-            Tổng số người dùng
-          </Text>
-          <Text style={styles.summaryNumber}>
-            {adminUsers.length}
-          </Text>
+          <Text style={styles.summaryLabel}>Tổng số người dùng</Text>
+          <Text style={styles.summaryNumber}>{adminUsers.length}</Text>
           <View style={styles.summaryRow}>
             <Text style={styles.summarySmall}>
               Đang hoạt động: {adminUsers.filter((u) => u.isActive).length}
@@ -201,9 +223,7 @@ export default function AdminUsersScreen() {
           ].map((item) => (
             <Pressable
               key={item.value}
-              onPress={() =>
-                setStatusFilter(item.value as StatusFilter)
-              }
+              onPress={() => setStatusFilter(item.value as StatusFilter)}
               style={[
                 styles.filterButton,
                 statusFilter === item.value && styles.filterButtonActive,
@@ -223,18 +243,14 @@ export default function AdminUsersScreen() {
 
         <View style={styles.listHeader}>
           <Text style={styles.sectionTitle}>Danh sách người dùng</Text>
-          <Text style={styles.resultCount}>
-            {filteredUsers.length} kết quả
-          </Text>
+          <Text style={styles.resultCount}>{filteredUsers.length} kết quả</Text>
         </View>
 
         {filteredUsers.length > 0 ? (
           filteredUsers.map(renderUser)
         ) : (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyTitle}>
-              Không tìm thấy người dùng
-            </Text>
+            <Text style={styles.emptyTitle}>Không tìm thấy người dùng</Text>
             <Text style={styles.emptyText}>
               Thử thay đổi từ khóa hoặc điều kiện lọc.
             </Text>

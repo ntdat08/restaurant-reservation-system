@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import api from "@/services/api";
+import React, { useState } from "react";
 import { showAppAlert } from "@/utils/app-alert";
 import {
   View,
@@ -24,21 +25,15 @@ const roleLabels: Record<string, string> = {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
 
-  const [fullName, setFullName] = useState(user?.fullName || "");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [email, setEmail] = useState(user?.email || "");
+  const fullName = user?.fullName || "";
+  const phone = user?.phone || "";
+  const email = user?.email || "";
 
   const [editVisible, setEditVisible] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
-
-  useEffect(() => {
-    setFullName(user?.fullName || "");
-    setPhone(user?.phone || "");
-    setEmail(user?.email || "");
-  }, [user]);
 
   const role = user?.role || "customer";
 
@@ -56,7 +51,7 @@ export default function ProfileScreen() {
     setEditVisible(true);
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const trimmedName = nameInput.trim();
     const trimmedPhone = phoneInput.trim();
 
@@ -73,62 +68,62 @@ export default function ProfileScreen() {
     if (trimmedPhone && !/^\+?[0-9]{9,12}$/.test(trimmedPhone)) {
       Alert.alert(
         "Thông báo",
-        "Số điện thoại không hợp lệ. Vui lòng nhập từ 9 đến 12 chữ số."
+        "Số điện thoại không hợp lệ. Vui lòng nhập từ 9 đến 12 chữ số.",
       );
       return;
     }
 
-    setFullName(trimmedName);
-    setPhone(trimmedPhone);
-    setEditVisible(false);
-
-    Alert.alert(
-      "Thành công",
-      "Thông tin cá nhân đã được cập nhật trên giao diện."
-    );
+    try {
+      await api.patch("/auth/me", {
+        fullName: trimmedName,
+        phone: trimmedPhone,
+      });
+      await refreshUser();
+      setEditVisible(false);
+      showAppAlert("Thành công", "Đã cập nhật hồ sơ.");
+    } catch (e) {
+      showAppAlert("Lỗi", String(e));
+    }
   };
 
   const handleLogout = async () => {
-  const performLogout = async () => {
-    try {
-      await logout();
-      router.replace("/(auth)/login");
-    } catch {
-      showAppAlert(
-        "Lỗi",
-        "Không thể đăng xuất. Vui lòng thử lại."
+    const performLogout = async () => {
+      try {
+        await logout();
+        router.replace("/(auth)/login");
+      } catch {
+        showAppAlert("Lỗi", "Không thể đăng xuất. Vui lòng thử lại.");
+      }
+    };
+
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm(
+        "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?",
       );
-    }
-  };
 
-  if (Platform.OS === "web") {
-    const confirmed = window.confirm(
-      "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?"
+      if (confirmed) {
+        await performLogout();
+      }
+
+      return;
+    }
+
+    Alert.alert(
+      "Đăng xuất",
+      "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?",
+      [
+        {
+          text: "Hủy",
+          style: "cancel",
+        },
+        {
+          text: "Đăng xuất",
+          style: "destructive",
+          onPress: performLogout,
+        },
+      ],
     );
-
-    if (confirmed) {
-      await performLogout();
-    }
-
-    return;
-  }
-
-  Alert.alert(
-    "Đăng xuất",
-    "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?",
-    [
-      {
-        text: "Hủy",
-        style: "cancel",
-      },
-      {
-        text: "Đăng xuất",
-        style: "destructive",
-        onPress: performLogout,
-      },
-    ]
-  );
-};
+  };
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
@@ -146,14 +141,10 @@ export default function ProfileScreen() {
 
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {initials || "U"}
-            </Text>
+            <Text style={styles.avatarText}>{initials || "U"}</Text>
           </View>
 
-          <Text style={styles.fullName}>
-            {fullName || "Người dùng"}
-          </Text>
+          <Text style={styles.fullName}>{fullName || "Người dùng"}</Text>
 
           <Text style={styles.email}>{email || "Chưa có email"}</Text>
 
@@ -168,20 +159,14 @@ export default function ProfileScreen() {
             onPress={openEditModal}
             activeOpacity={0.8}
           >
-            <Text style={styles.editButtonText}>
-              Chỉnh sửa thông tin
-            </Text>
+            <Text style={styles.editButtonText}>Chỉnh sửa thông tin</Text>
           </TouchableOpacity>
         </View>
 
         <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
 
         <View style={styles.infoCard}>
-          <InfoRow
-            icon="✉"
-            label="Email"
-            value={email || "Chưa cập nhật"}
-          />
+          <InfoRow icon="✉" label="Email" value={email || "Chưa cập nhật"} />
 
           <View style={styles.divider} />
 
@@ -209,7 +194,7 @@ export default function ProfileScreen() {
             onPress={() =>
               Alert.alert(
                 "Thông báo",
-                "Chức năng bảo mật sẽ được phát triển trong giai đoạn tiếp theo."
+                "Chức năng bảo mật sẽ được phát triển trong giai đoạn tiếp theo.",
               )
             }
           />
@@ -239,9 +224,7 @@ export default function ProfileScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              Chỉnh sửa thông tin
-            </Text>
+            <Text style={styles.modalTitle}>Chỉnh sửa thông tin</Text>
 
             <Text style={styles.inputLabel}>Họ và tên</Text>
 

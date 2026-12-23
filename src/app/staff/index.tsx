@@ -1,40 +1,53 @@
-﻿import { useMemo } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-} from "react-native";
+import { useMemo } from "react";
+import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
-import { staffReservations } from "@/data/staff-reservations";
+import { getStaffReservations } from "@/services/staff-reservation.service";
+import { useRemote } from "@/hooks/use-remote";
+import { vietnamDateParts } from "@/services/reservation.service";
 
 export default function StaffDashboard() {
   const router = useRouter();
   const { user } = useAuth();
+  const {
+    data: staffReservations,
+    loading,
+    error,
+    refresh,
+  } = useRemote(getStaffReservations, []);
 
   const statistics = useMemo(() => {
     return {
       total: staffReservations.length,
-      pending: staffReservations.filter(
-        (item) => item.status === "pending"
-      ).length,
-      confirmed: staffReservations.filter(
-        (item) => item.status === "confirmed"
-      ).length,
-      completed: staffReservations.filter(
-        (item) => item.status === "completed"
-      ).length,
+      pending: staffReservations.filter((item) => item.status === "pending")
+        .length,
+      confirmed: staffReservations.filter((item) => item.status === "confirmed")
+        .length,
+      completed: staffReservations.filter((item) => item.status === "completed")
+        .length,
     };
-  }, []);
+  }, [staffReservations]);
 
   const todayReservations = staffReservations.filter(
-    (item) => item.date === "2026-12-21"
+    (item) => item.date === vietnamDateParts(new Date()).date,
   );
 
   return (
     <ScrollView style={styles.container}>
+      {loading && <Text>Đang tải...</Text>}
+      {!!error && <Text onPress={refresh}>{error} · Thử lại</Text>}
+      <Pressable
+        onPress={() =>
+          router.push({
+            pathname: "/operations/[kind]",
+            params: { kind: "staff" },
+          })
+        }
+      >
+        <Text style={{ padding: 16, color: "#166534", fontWeight: "700" }}>
+          Đơn món · Hóa đơn · Thông báo ›
+        </Text>
+      </Pressable>
       <View style={styles.header}>
         <View>
           <Text style={styles.welcome}>STAFF MANAGEMENT</Text>
@@ -119,9 +132,7 @@ export default function StaffDashboard() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Đặt bàn hôm nay</Text>
-          <Pressable
-            onPress={() => router.push("/staff/reservations")}
-          >
+          <Pressable onPress={() => router.push("/staff/reservations")}>
             <Text style={styles.viewAll}>Xem tất cả</Text>
           </Pressable>
         </View>
@@ -129,30 +140,26 @@ export default function StaffDashboard() {
         {todayReservations.map((item) => (
           <View key={item.id} style={styles.reservationCard}>
             <View style={styles.reservationTop}>
-              <Text style={styles.reservationName}>
-                {item.customerName}
-              </Text>
+              <Text style={styles.reservationName}>{item.customerName}</Text>
               <Text
                 style={[
                   styles.status,
                   item.status === "pending"
                     ? styles.pending
                     : item.status === "confirmed"
-                    ? styles.confirmed
-                    : styles.completed,
+                      ? styles.confirmed
+                      : styles.completed,
                 ]}
               >
                 {item.status === "pending"
                   ? "Chờ xác nhận"
                   : item.status === "confirmed"
-                  ? "Đã xác nhận"
-                  : "Hoàn thành"}
+                    ? "Đã xác nhận"
+                    : "Hoàn thành"}
               </Text>
             </View>
 
-            <Text style={styles.reservationInfo}>
-              {item.restaurantName}
-            </Text>
+            <Text style={styles.reservationInfo}>{item.restaurantName}</Text>
             <Text style={styles.reservationInfo}>
               {item.time} · {item.guests} khách · {item.table}
             </Text>
@@ -161,9 +168,7 @@ export default function StaffDashboard() {
       </View>
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          Restaurant Reservation System
-        </Text>
+        <Text style={styles.footerText}>Restaurant Reservation System</Text>
       </View>
     </ScrollView>
   );

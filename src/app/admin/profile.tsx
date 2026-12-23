@@ -17,26 +17,22 @@ export default function AdminProfileScreen() {
   const handleLogout = async () => {
     if (typeof window !== "undefined") {
       const confirmed = window.confirm(
-        "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản quản trị?"
+        "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản quản trị?",
       );
 
       if (!confirmed) return;
     } else {
-      Alert.alert(
-        "Xác nhận đăng xuất",
-        "Bạn có chắc chắn muốn đăng xuất?",
-        [
-          { text: "Hủy", style: "cancel" },
-          {
-            text: "Đăng xuất",
-            style: "destructive",
-            onPress: async () => {
-              await logout();
-              router.replace("/login");
-            },
+      Alert.alert("Xác nhận đăng xuất", "Bạn có chắc chắn muốn đăng xuất?", [
+        { text: "Hủy", style: "cancel" },
+        {
+          text: "Đăng xuất",
+          style: "destructive",
+          onPress: async () => {
+            await logout();
+            router.replace("/login");
           },
-        ]
-      );
+        },
+      ]);
       return;
     }
 
@@ -119,8 +115,8 @@ export default function AdminProfileScreen() {
         <View style={styles.securityCard}>
           <Text style={styles.securityTitle}>Bảo mật tài khoản</Text>
           <Text style={styles.securityDescription}>
-            Tài khoản quản trị có quyền truy cập các chức năng quản lý
-            người dùng, nhà hàng, đặt bàn và báo cáo hệ thống.
+            Tài khoản quản trị có quyền truy cập các chức năng quản lý người
+            dùng, nhà hàng, đặt bàn và báo cáo hệ thống.
           </Text>
         </View>
 

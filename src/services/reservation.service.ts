@@ -1,14 +1,10 @@
-﻿import AsyncStorage from "@react-native-async-storage/async-storage";
-
+import api from "./api";
 export type ReservationStatus =
-  | "pending"
-  | "confirmed"
-  | "completed"
-  | "cancelled";
-
+  "pending" | "confirmed" | "rejected" | "completed" | "cancelled";
 export interface Reservation {
   id: string;
   restaurant: string;
+  restaurantId?: string;
   address: string;
   date: string;
   time: string;
@@ -18,121 +14,88 @@ export interface Reservation {
   note?: string;
   image?: string;
   createdAt?: string;
+  checkedInAt?: string;
 }
-
-export type NewReservation = Omit<Reservation, "id" | "status"> & {
-  status?: ReservationStatus;
-};
-
-const STORAGE_PREFIX = "@restaurant_reservations:";
-
-const getStorageKey = (userId: string): string => {
-  if (!userId) {
-    throw new Error("Không tìm thấy ID người dùng.");
-  }
-
-  return `${STORAGE_PREFIX}${userId}`;
-};
-
-// Lấy toàn bộ đặt bàn của người dùng
+export interface RawReservation {
+  _id: string;
+  restaurant: {
+    _id: string;
+    name: string;
+    address: string;
+    images?: string[];
+  } | null;
+  table: { _id: string; tableNumber: string } | null;
+  customer?: {
+    _id: string;
+    fullName: string;
+    phone?: string;
+    email: string;
+  } | null;
+  startAt: string;
+  endAt: string;
+  guestCount: number;
+  status: ReservationStatus;
+  note?: string;
+  createdAt?: string;
+  checkedInAt?: string;
+}
+export function vietnamDateParts(value: string | Date) {
+  const date = new Date(new Date(value).getTime() + 7 * 3600000).toISOString();
+  return { date: date.slice(0, 10), time: date.slice(11, 16) };
+}
+export const vietnamISO = (date: string, time: string) =>
+  new Date(date + "T" + time + ":00+07:00").toISOString();
+export function mapReservation(r: RawReservation): Reservation {
+  return {
+    id: r._id,
+    restaurant: r.restaurant?.name ?? "Nhà hàng",
+    restaurantId: r.restaurant?._id,
+    address: r.restaurant?.address ?? "",
+    ...vietnamDateParts(r.startAt),
+    guests: r.guestCount,
+    table: r.table?.tableNumber ?? "",
+    status: r.status,
+    note: r.note,
+    image: r.restaurant?.images?.[0],
+    createdAt: r.createdAt,
+    checkedInAt: r.checkedInAt,
+  };
+}
 export const getReservations = async (
-  userId: string
+  _userId: string,
 ): Promise<Reservation[]> => {
-  const data = await AsyncStorage.getItem(getStorageKey(userId));
-
-  if (!data) {
-    return [];
-  }
-
-  const reservations = JSON.parse(data);
-
-  if (!Array.isArray(reservations)) {
-    throw new Error("Dữ liệu đặt bàn không hợp lệ.");
-  }
-
-  return reservations as Reservation[];
+  const r = await api.get("/reservations/my-reservations");
+  return (r.data.data.reservations as RawReservation[]).map(mapReservation);
 };
-
-// Tạo đặt bàn mới
 export const createReservation = async (
-  userId: string,
-  data: NewReservation
-): Promise<Reservation> => {
-  const reservations = await getReservations(userId);
-
-  const newReservation: Reservation = {
-    ...data,
-    id: `RSV${Date.now()}`,
-    status: data.status ?? "pending",
-    createdAt: new Date().toISOString(),
-  };
-
-  await AsyncStorage.setItem(
-    getStorageKey(userId),
-    JSON.stringify([newReservation, ...reservations])
-  );
-
-  return newReservation;
+  _userId: string,
+  data: {
+    restaurant: string;
+    table: string;
+    date: string;
+    time: string;
+    guests: number;
+    note?: string;
+  },
+) => {
+  const r = await api.post("/reservations", {
+    restaurant: data.restaurant,
+    table: data.table,
+    startAt: vietnamISO(data.date, data.time),
+    guestCount: data.guests,
+    note: data.note,
+  });
+  return mapReservation(r.data.data.reservation);
 };
-
-// Lấy thông tin một đặt bàn
-export const getReservationById = async (
-  userId: string,
-  reservationId: string
-): Promise<Reservation | null> => {
-  const reservations = await getReservations(userId);
-
-  return (
-    reservations.find((item) => item.id === reservationId) ?? null
-  );
+export const getReservationById = async (_userId: string, id: string) => {
+  const r = await api.get("/reservations/my-reservations/" + id);
+  return mapReservation(r.data.data.reservation);
 };
-
-// Cập nhật trạng thái đặt bàn
 export const updateReservationStatus = async (
-  userId: string,
-  reservationId: string,
-  status: ReservationStatus
-): Promise<boolean> => {
-  const reservations = await getReservations(userId);
-
-  const index = reservations.findIndex(
-    (item) => item.id === reservationId
-  );
-
-  if (index === -1) {
-    return false;
-  }
-
-  reservations[index] = {
-    ...reservations[index],
-    status,
-  };
-
-  await AsyncStorage.setItem(
-    getStorageKey(userId),
-    JSON.stringify(reservations)
-  );
-
+  _userId: string,
+  id: string,
+  status: ReservationStatus,
+) => {
+  await api.patch("/reservations/" + id + "/status", { status });
   return true;
-};
-export const initializeReservations = async (
-  userId: string,
-  initialReservations: Reservation[]
-): Promise<Reservation[]> => {
-  const key = getStorageKey(userId);
-
-  const existingData = await AsyncStorage.getItem(key);
-
-  // Nếu tài khoản đã có dữ liệu thì giữ nguyên, không khởi tạo lại.
-  if (existingData !== null) {
-    return getReservations(userId);
-  }
-
-  // Nếu chưa có dữ liệu thì lưu danh sách mẫu ban đầu.
-  await AsyncStorage.setItem(
-    key,
-    JSON.stringify(initialReservations)
-  );
-
-  return initialReservations;
 };

@@ -1,9 +1,5 @@
 import api from "./api";
-import {
-  saveToken,
-  getToken,
-  removeToken,
-} from "./token.service";
+import { saveToken, getToken, removeToken } from "./token.service";
 
 export interface AuthUser {
   _id?: string;
@@ -39,16 +35,9 @@ function extractAuthResult(response: unknown): AuthResult {
 
   return {
     user: data?.user ?? root?.user,
-    token:
-      data?.accessToken ??
-      data?.token ??
-      root?.accessToken ??
-      root?.token,
+    token: data?.accessToken ?? data?.token ?? root?.accessToken ?? root?.token,
     accessToken:
-      data?.accessToken ??
-      data?.token ??
-      root?.accessToken ??
-      root?.token,
+      data?.accessToken ?? data?.token ?? root?.accessToken ?? root?.token,
   };
 }
 
@@ -64,9 +53,7 @@ export const login = async (payload: LoginData) => {
   const token = result.accessToken ?? result.token;
 
   if (!token) {
-    throw new Error(
-      "Không tìm thấy JWT token trong phản hồi API."
-    );
+    throw new Error("Không tìm thấy JWT token trong phản hồi API.");
   }
 
   await saveToken(token);
@@ -83,7 +70,11 @@ export const getCurrentUser = async () => {
 };
 
 export const logout = async () => {
-  await removeToken();
+  try {
+    if (await getToken()) await api.post("/auth/logout");
+  } finally {
+    await removeToken();
+  }
 };
 
 export const getStoredToken = async () => {

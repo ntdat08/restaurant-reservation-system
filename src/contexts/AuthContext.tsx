@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await refreshUser();
         }
       } catch {
-        await logoutService();
+        try { await logoutService(); } catch { /* local token already cleared */ }
         setUser(null);
       } finally {
         setIsLoading(false);
@@ -96,8 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
-    await logoutService();
-    setUser(null);
+    try { await logoutService(); } finally { setUser(null); }
   };
 
   return (

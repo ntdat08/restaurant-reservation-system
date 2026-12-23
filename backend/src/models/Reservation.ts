@@ -8,6 +8,13 @@ export type ReservationStatus =
   | "completed";
 
 export interface IReservation {
+  version: number;
+  checkedInAt?: Date;
+  checkedInBy?: mongoose.Types.ObjectId;
+  statusReason?: string;
+  bookingFee?: number;
+  depositAmount?: number;
+  paymentMode?: "deposit" | "full";
   restaurant: mongoose.Types.ObjectId;
   table: mongoose.Types.ObjectId;
   customer: mongoose.Types.ObjectId;
@@ -22,6 +29,13 @@ export interface IReservation {
 
 const reservationSchema = new Schema<IReservation>(
   {
+    version: { type: Number, default: 0, select: false },
+    checkedInAt: Date,
+    checkedInBy: { type: Schema.Types.ObjectId, ref: "User" },
+    statusReason: { type: String, maxlength: 300 },
+    bookingFee: Number,
+    depositAmount: Number,
+    paymentMode: { type: String, enum: ["deposit", "full"] },
     restaurant: {
       type: Schema.Types.ObjectId,
       ref: "Restaurant",

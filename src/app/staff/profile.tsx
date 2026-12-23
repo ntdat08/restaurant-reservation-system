@@ -1,10 +1,4 @@
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-} from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { showAppAlert } from "@/utils/app-alert";
@@ -18,10 +12,7 @@ export default function StaffProfileScreen() {
       await logout();
       // Root Navigator sẽ tự chuyển về trang đăng nhập.
     } catch {
-      showAppAlert(
-        "Lỗi",
-        "Không thể đăng xuất. Vui lòng thử lại."
-      );
+      showAppAlert("Lỗi", "Không thể đăng xuất. Vui lòng thử lại.");
     }
   };
 
@@ -36,36 +27,26 @@ export default function StaffProfileScreen() {
           <Text style={styles.avatarText}>👤</Text>
         </View>
 
-        <Text style={styles.name}>
-          {user?.fullName || "Nhân viên"}
-        </Text>
+        <Text style={styles.name}>{user?.fullName || "Nhân viên"}</Text>
         <Text style={styles.role}>NHÂN VIÊN NHÀ HÀNG</Text>
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>
-          Thông tin tài khoản
-        </Text>
+        <Text style={styles.sectionTitle}>Thông tin tài khoản</Text>
 
         <View style={styles.infoCard}>
           <Text style={styles.label}>Họ và tên</Text>
-          <Text style={styles.value}>
-            {user?.fullName || "Chưa cập nhật"}
-          </Text>
+          <Text style={styles.value}>{user?.fullName || "Chưa cập nhật"}</Text>
 
           <View style={styles.divider} />
 
           <Text style={styles.label}>Email</Text>
-          <Text style={styles.value}>
-            {user?.email || "Chưa cập nhật"}
-          </Text>
+          <Text style={styles.value}>{user?.email || "Chưa cập nhật"}</Text>
 
           <View style={styles.divider} />
 
           <Text style={styles.label}>Số điện thoại</Text>
-          <Text style={styles.value}>
-            {user?.phone || "Chưa cập nhật"}
-          </Text>
+          <Text style={styles.value}>{user?.phone || "Chưa cập nhật"}</Text>
 
           <View style={styles.divider} />
 
@@ -73,10 +54,7 @@ export default function StaffProfileScreen() {
           <Text style={styles.value}>Staff</Text>
         </View>
 
-        <Pressable
-          style={styles.logoutButton}
-          onPress={handleLogout}
-        >
+        <Pressable style={styles.logoutButton} onPress={handleLogout}>
           <Text style={styles.logoutText}>Đăng xuất</Text>
         </Pressable>
       </View>

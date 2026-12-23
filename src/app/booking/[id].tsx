@@ -1,7 +1,12 @@
 import { useAuth } from "@/contexts/AuthContext";
-import { createReservation } from "@/services/reservation.service";
-import React, { useMemo, useState } from "react";
-import { getRestaurantById } from "@/data/restaurants";
+import React, { useCallback, useMemo, useState } from "react";
+import { fetchRestaurant, getTables } from "@/services/catalog.service";
+import { useRemote, apiError } from "@/hooks/use-remote";
+import {
+  createReservation,
+  vietnamISO,
+  vietnamDateParts,
+} from "@/services/reservation.service";
 import {
   View,
   Text,
@@ -15,44 +20,34 @@ import {
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
-const timeSlots = [
-  "10:00", "10:30", "11:00", "11:30",
-  "12:00", "12:30", "17:00", "17:30",
-  "18:00", "18:30", "19:00", "19:30",
-  "20:00", "20:30",
-];
-
-const tables = [
-  { id: "T01", capacity: 2, area: "Trong nhà" },
-  { id: "T02", capacity: 2, area: "Ngoài trời" },
-  { id: "T03", capacity: 4, area: "Trong nhà" },
-  { id: "T04", capacity: 4, area: "Ngoài trời" },
-  { id: "T05", capacity: 6, area: "Trong nhà" },
-  { id: "T06", capacity: 8, area: "Phòng riêng" },
-];
-
+const timeSlots = Array.from(
+  { length: 48 },
+  (_, i) =>
+    String(Math.floor(i / 2)).padStart(2, "0") + ":" + (i % 2 ? "30" : "00"),
+);
 function getLocalDateValue(date: Date): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
+  return vietnamDateParts(date).date;
 }
 
 function getNextDates() {
   return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() + index);
+    const date = new Date(
+      vietnamDateParts(new Date()).date + "T00:00:00+07:00",
+    );
+    date.setUTCDate(date.getUTCDate() + index);
+    const local = new Date(+date + 7 * 3600000);
 
     return {
       value: getLocalDateValue(date),
       weekday:
         index === 0
           ? "Hôm nay"
-          : date.toLocaleDateString("vi-VN", { weekday: "short" }),
-      day: date.getDate(),
-      month: date.getMonth() + 1,
+          : local.toLocaleDateString("vi-VN", {
+              weekday: "short",
+              timeZone: "UTC",
+            }),
+      day: local.getUTCDate(),
+      month: local.getUTCMonth() + 1,
     };
   });
 }
@@ -66,10 +61,7 @@ function getAvailableTimeSlots(dateValue: string): string[] {
   }
 
   if (dateValue === today) {
-    const currentTime = [
-      String(now.getHours()).padStart(2, "0"),
-      String(now.getMinutes()).padStart(2, "0"),
-    ].join(":");
+    const currentTime = vietnamDateParts(now).time;
 
     return timeSlots.filter((time) => time > currentTime);
   }
@@ -81,35 +73,65 @@ export default function BookingScreen() {
   const { user } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const restaurant = getRestaurantById(
-  Array.isArray(id) ? id[0] : id
-  );
+  const rid = Array.isArray(id) ? id[0] : id;
+  const loadRestaurant = useCallback(() => fetchRestaurant(rid), [rid]);
+  const {
+    data: restaurant,
+    loading: restaurantLoading,
+    error: restaurantError,
+  } = useRemote(loadRestaurant, null);
   const dates = useMemo(() => getNextDates(), []);
 
   const [selectedDate, setSelectedDate] = useState(dates[0].value);
 
-  const [selectedTime, setSelectedTime] = useState(
-    () => getAvailableTimeSlots(dates[0].value)[0] ?? ""
-  );
+  const [selectedTime, setSelectedTime] = useState(() => "");
 
   const [guestCount, setGuestCount] = useState(2);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
-  const availableTimeSlots = getAvailableTimeSlots(selectedDate);
+  const availableTimeSlots = getAvailableTimeSlots(selectedDate).filter((t) => {
+    if (!restaurant) return false;
+    const [open, close] = restaurant.hours.split(" - ");
+    const min = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
+    let a = min(t),
+      o = min(open),
+      c = min(close);
+    if (c > o) return a >= o && a + 120 <= c;
+    if (a < o) a += 1440;
+    return a >= o && a + 120 <= c + 1440;
+  });
 
-  const suitableTables = tables.filter(
-    (table) => table.capacity >= guestCount
-  );
+  const loadTables = useCallback(async () => {
+    if (!rid || !selectedTime) return [];
+    return (
+      await getTables(rid, vietnamISO(selectedDate, selectedTime), guestCount)
+    ).map((t) => ({
+      id: t._id,
+      label: t.tableNumber,
+      capacity: t.capacity,
+      area: t.location ?? "",
+    }));
+  }, [rid, selectedTime, selectedDate, guestCount]);
+  const {
+    data: tables,
+    loading: tablesLoading,
+    error: tablesError,
+    refresh: refreshTables,
+  } = useRemote(loadTables, []);
+  const suitableTables = tablesLoading ? [] : tables;
+  const [submitting, setSubmitting] = useState(false);
 
-  const selectedDateLabel = dates.find(
-    (date) => date.value === selectedDate
-  );
+  const selectedDateLabel = dates.find((date) => date.value === selectedDate);
 
   if (!restaurant) {
     return (
       <View style={styles.center}>
-        <Text style={styles.notFound}>Không tìm thấy nhà hàng.</Text>
+        <Text style={styles.notFound}>
+          {restaurantLoading
+            ? "Đang tải nhà hàng..."
+            : restaurantError || "Không tìm thấy nhà hàng."}
+        </Text>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backText}>Quay lại</Text>
         </TouchableOpacity>
@@ -118,6 +140,7 @@ export default function BookingScreen() {
   }
 
   const handleBooking = () => {
+    if (submitting || tablesLoading) return;
     const today = getLocalDateValue(new Date());
 
     // 1. Kiểm tra ngày đặt bàn
@@ -125,10 +148,7 @@ export default function BookingScreen() {
       !dates.some((date) => date.value === selectedDate) ||
       selectedDate < today
     ) {
-      Alert.alert(
-        "Ngày không hợp lệ",
-        "Vui lòng chọn ngày đặt bàn hợp lệ."
-      );
+      Alert.alert("Ngày không hợp lệ", "Vui lòng chọn ngày đặt bàn hợp lệ.");
       return;
     }
 
@@ -136,43 +156,34 @@ export default function BookingScreen() {
     if (!getAvailableTimeSlots(selectedDate).includes(selectedTime)) {
       Alert.alert(
         "Giờ không hợp lệ",
-        "Khung giờ này đã qua hoặc không còn khả dụng."
+        "Khung giờ này đã qua hoặc không còn khả dụng.",
       );
       return;
     }
 
     // 3. Kiểm tra số lượng khách
-    if (
-      !Number.isInteger(guestCount) ||
-      guestCount < 1 ||
-      guestCount > 20
-    ) {
+    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 20) {
       Alert.alert(
         "Số lượng khách không hợp lệ",
-        "Số lượng khách phải từ 1 đến 20 người."
+        "Số lượng khách phải từ 1 đến 20 người.",
       );
       return;
     }
 
     // 4. Kiểm tra bàn
-    const table = suitableTables.find(
-      (item) => item.id === selectedTable
-    );
+    const table = suitableTables.find((item) => item.id === selectedTable);
 
     if (!table || table.capacity < guestCount) {
       Alert.alert(
         "Bàn không phù hợp",
-        "Vui lòng chọn bàn có sức chứa phù hợp."
+        "Vui lòng chọn bàn có sức chứa phù hợp.",
       );
       return;
     }
 
     // 5. Kiểm tra ghi chú
     if (note.length > 300) {
-      Alert.alert(
-        "Ghi chú quá dài",
-        "Ghi chú không được vượt quá 300 ký tự."
-      );
+      Alert.alert("Ghi chú quá dài", "Ghi chú không được vượt quá 300 ký tự.");
       return;
     }
 
@@ -182,29 +193,29 @@ export default function BookingScreen() {
     if (!userId) {
       Alert.alert(
         "Không tìm thấy tài khoản",
-        "Vui lòng đăng nhập lại trước khi đặt bàn."
+        "Vui lòng đăng nhập lại trước khi đặt bàn.",
       );
       return;
     }
 
-    const dateText = new Date(
-      `${selectedDate}T00:00:00`
-    ).toLocaleDateString("vi-VN");
+    const dateText = new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
+      "vi-VN",
+    );
 
     const bookingInfo =
       `Nhà hàng: ${restaurant.name}\n` +
       `Ngày: ${dateText}\n` +
       `Giờ: ${selectedTime}\n` +
       `Số khách: ${guestCount}\n` +
-      `Bàn: ${table.id}\n` +
+      `Bàn: ${table.label}\n` +
       `Ghi chú: ${note.trim() || "Không có"}`;
 
     // 7. Hàm lưu đặt bàn
     const saveBooking = async () => {
       try {
-        await createReservation(userId, {
-          restaurant: restaurant.name,
-          address: restaurant.address,
+        setSubmitting(true);
+        const created = await createReservation(userId, {
+          restaurant: restaurant.id,
           date: selectedDate,
           time: selectedTime,
           guests: guestCount,
@@ -215,42 +226,40 @@ export default function BookingScreen() {
         if (Platform.OS === "web") {
           window.alert("Đặt bàn thành công!");
 
-          router.replace("/(tabs)/reservations");
+          router.replace({
+            pathname: "/reservation/[id]",
+            params: { id: created.id },
+          });
         } else {
-          Alert.alert(
-            "Đặt bàn thành công",
-            "Thông tin đặt bàn đã được lưu.",
-            [
-              {
-                text: "Đóng",
-                onPress: () => {
-                  router.replace("/(tabs)/reservations");
-                },
+          Alert.alert("Đặt bàn thành công", "Thông tin đặt bàn đã được lưu.", [
+            {
+              text: "Đóng",
+              onPress: () => {
+                router.replace({
+                  pathname: "/reservation/[id]",
+                  params: { id: created.id },
+                });
               },
-            ]
-          );
+            },
+          ]);
         }
       } catch (error) {
         console.error("Booking error:", error);
+        refreshTables();
 
         if (Platform.OS === "web") {
-          window.alert(
-            "Không thể lưu đặt bàn. Vui lòng thử lại."
-          );
+          window.alert(apiError(error));
         } else {
-          Alert.alert(
-            "Lỗi",
-            "Không thể lưu đặt bàn. Vui lòng thử lại."
-          );
+          Alert.alert("Lỗi", apiError(error));
         }
+      } finally {
+        setSubmitting(false);
       }
     };
 
     // 8. Hiển thị xác nhận khi người dùng nhấn nút
     if (Platform.OS === "web") {
-      const confirmed = window.confirm(
-        `XÁC NHẬN ĐẶT BÀN\n\n${bookingInfo}`
-      );
+      const confirmed = window.confirm(`XÁC NHẬN ĐẶT BÀN\n\n${bookingInfo}`);
 
       if (confirmed) {
         void saveBooking();
@@ -298,9 +307,7 @@ export default function BookingScreen() {
 
           <View style={styles.restaurantInfo}>
             <Text style={styles.restaurantName}>{restaurant.name}</Text>
-            <Text style={styles.restaurantAddress}>
-              {restaurant.address}
-            </Text>
+            <Text style={styles.restaurantAddress}>{restaurant.address}</Text>
           </View>
         </View>
 
@@ -323,9 +330,7 @@ export default function BookingScreen() {
                 style={[styles.dateCard, active && styles.dateCardActive]}
                 onPress={() => {
                   setSelectedDate(date.value);
-                  setSelectedTime(
-                    getAvailableTimeSlots(date.value)[0] ?? ""
-                  );
+                  setSelectedTime("");
                   setSelectedTable(null);
                 }}
               >
@@ -419,6 +424,10 @@ export default function BookingScreen() {
           Các bàn dưới đây phù hợp với số lượng khách của bạn.
         </Text>
 
+        {tablesLoading && <Text>Đang kiểm tra bàn trống...</Text>}
+        {!!tablesError && (
+          <Text onPress={refreshTables}>{tablesError} · Thử lại</Text>
+        )}
         {suitableTables.length === 0 ? (
           <Text style={styles.emptyText}>
             Không có bàn phù hợp với số lượng khách đã chọn.
@@ -435,10 +444,12 @@ export default function BookingScreen() {
                   onPress={() => setSelectedTable(table.id)}
                 >
                   <Text style={[styles.tableName, active && styles.activeText]}>
-                    {table.id}
+                    {table.label}
                   </Text>
 
-                  <Text style={[styles.tableCapacity, active && styles.activeText]}>
+                  <Text
+                    style={[styles.tableCapacity, active && styles.activeText]}
+                  >
                     {table.capacity} khách
                   </Text>
 
@@ -446,7 +457,9 @@ export default function BookingScreen() {
                     {table.area}
                   </Text>
 
-                  <Text style={[styles.tableSelect, active && styles.activeText]}>
+                  <Text
+                    style={[styles.tableSelect, active && styles.activeText]}
+                  >
                     {active ? "✓ Đã chọn" : "Chọn bàn"}
                   </Text>
                 </TouchableOpacity>
@@ -487,14 +500,17 @@ export default function BookingScreen() {
             }
           />
 
-          <SummaryRow
-            label="Giờ"
-            value={selectedTime || "Chưa chọn"}
-          />
+          <SummaryRow label="Giờ" value={selectedTime || "Chưa chọn"} />
 
           <SummaryRow label="Số khách" value={`${guestCount} người`} />
 
-          <SummaryRow label="Bàn" value={selectedTable ?? "Chưa chọn"} />
+          <SummaryRow
+            label="Bàn"
+            value={
+              suitableTables.find((t) => t.id === selectedTable)?.label ??
+              "Chưa chọn"
+            }
+          />
         </View>
       </ScrollView>
 
@@ -509,6 +525,7 @@ export default function BookingScreen() {
         <TouchableOpacity
           style={styles.confirmButton}
           onPress={handleBooking}
+          disabled={submitting || tablesLoading || !selectedTable}
         >
           <Text style={styles.confirmButtonText}>Xác nhận đặt bàn</Text>
         </TouchableOpacity>
@@ -517,13 +534,7 @@ export default function BookingScreen() {
   );
 }
 
-function SummaryRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>{label}</Text>

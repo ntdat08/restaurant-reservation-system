@@ -1,3 +1,5 @@
+import { listRestaurants } from "@/services/catalog.service";
+import { useRemote } from "@/hooks/use-remote";
 import React, { useState } from "react";
 import {
   View,
@@ -11,11 +13,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 
-import {
-  restaurants,
-  restaurantCategories,
-  normalizeSearchText,
-} from "@/data/restaurants";
+import { restaurantCategories, normalizeSearchText } from "@/data/restaurants";
 
 const categoryIcons: Record<string, string> = {
   "Tất cả": "🍽️",
@@ -26,15 +24,21 @@ const categoryIcons: Record<string, string> = {
   "Hải sản": "🦐",
 };
 
-const categories = restaurantCategories.map((name) => ({
-  id: name,
-  name,
-  icon: categoryIcons[name] ?? "🍽️",
-}));
-
 export default function HomeScreen() {
   const router = useRouter();
 
+  const {
+    data: restaurants,
+    loading,
+    error,
+    refresh,
+  } = useRemote(listRestaurants, []);
+  const categories = [
+    ...new Set([
+      ...restaurantCategories,
+      ...restaurants.map((r) => r.category),
+    ]),
+  ].map((name) => ({ id: name, name, icon: categoryIcons[name] ?? "🍽️" }));
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Tất cả");
 
@@ -43,18 +47,13 @@ export default function HomeScreen() {
     const normalizedSearch = normalizeSearchText(search);
 
     const searchableText = normalizeSearchText(
-      [
-        restaurant.name,
-        restaurant.address,
-        restaurant.category,
-      ].join(" ")
+      [restaurant.name, restaurant.address, restaurant.category].join(" "),
     );
 
     const matchesSearch = searchableText.includes(normalizedSearch);
 
     const matchesCategory =
-      selectedCategory === "Tất cả" ||
-      restaurant.category === selectedCategory;
+      selectedCategory === "Tất cả" || restaurant.category === selectedCategory;
 
     return matchesSearch && matchesCategory;
   });
@@ -76,6 +75,8 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      {loading && <Text>Đang tải nhà hàng...</Text>}
+      {!!error && <Text onPress={refresh}>Lỗi: {error} · Thử lại</Text>}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -85,12 +86,18 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>XIN CHÀO 👋</Text>
-            <Text style={styles.headerTitle}>
-              Hôm nay bạn muốn ăn gì?
-            </Text>
+            <Text style={styles.headerTitle}>Hôm nay bạn muốn ăn gì?</Text>
           </View>
 
-          <Pressable style={styles.notificationButton}>
+          <Pressable
+            style={styles.notificationButton}
+            onPress={() =>
+              router.push({
+                pathname: "/operations/[kind]",
+                params: { kind: "customer" },
+              })
+            }
+          >
             <Text style={styles.notificationIcon}>🔔</Text>
           </Pressable>
         </View>
@@ -121,9 +128,7 @@ export default function HomeScreen() {
         {/* Banner */}
         <View style={styles.banner}>
           <View style={styles.bannerContent}>
-            <Text style={styles.bannerTag}>
-              ĐẶT BÀN DỄ DÀNG
-            </Text>
+            <Text style={styles.bannerTag}>ĐẶT BÀN DỄ DÀNG</Text>
 
             <Text style={styles.bannerTitle}>
               Trải nghiệm ẩm thực tuyệt vời
@@ -159,9 +164,7 @@ export default function HomeScreen() {
                 ]}
                 onPress={() => setSelectedCategory(category.name)}
               >
-                <Text style={styles.categoryIcon}>
-                  {category.icon}
-                </Text>
+                <Text style={styles.categoryIcon}>{category.icon}</Text>
 
                 <Text
                   style={[
@@ -179,18 +182,14 @@ export default function HomeScreen() {
         {/* Featured restaurants */}
         <View style={styles.sectionHeader}>
           <View>
-            <Text style={styles.sectionTitle}>
-              Nhà hàng nổi bật
-            </Text>
+            <Text style={styles.sectionTitle}>Nhà hàng nổi bật</Text>
 
             <Text style={styles.sectionSubtitle}>
               Những địa điểm được yêu thích
             </Text>
           </View>
 
-          <Pressable
-            onPress={() => router.push("/(tabs)/explore")}
-          >
+          <Pressable onPress={() => router.push("/(tabs)/explore")}>
             <Text style={styles.seeAll}>Xem tất cả →</Text>
           </Pressable>
         </View>
@@ -211,12 +210,12 @@ export default function HomeScreen() {
 
               <View style={styles.restaurantInfo}>
                 <View style={styles.restaurantNameRow}>
-                  <Text style={styles.restaurantName}>
-                    {restaurant.name}
-                  </Text>
+                  <Text style={styles.restaurantName}>{restaurant.name}</Text>
 
                   <Text style={styles.rating}>
-                    ★ {restaurant.rating}
+                    {restaurant.rating
+                      ? "★ " + restaurant.rating.toFixed(1)
+                      : "Chưa có đánh giá"}
                   </Text>
                 </View>
 
@@ -225,8 +224,8 @@ export default function HomeScreen() {
                 </Text>
 
                 <Text style={styles.restaurantPrice}>
-                {restaurant.priceRange ??
-                `${restaurant.price.toLocaleString("vi-VN")}đ/người`}
+                  {restaurant.priceRange ??
+                    `${restaurant.price.toLocaleString("vi-VN")}đ/người`}
                 </Text>
 
                 <View style={styles.restaurantBottom}>
@@ -234,9 +233,7 @@ export default function HomeScreen() {
                     {restaurant.category}
                   </Text>
 
-                  <Text style={styles.bookingText}>
-                    Đặt bàn →
-                  </Text>
+                  <Text style={styles.bookingText}>Đặt bàn →</Text>
                 </View>
               </View>
             </Pressable>
@@ -246,21 +243,14 @@ export default function HomeScreen() {
           <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>🔍</Text>
 
-            <Text style={styles.emptyTitle}>
-              Không tìm thấy nhà hàng
-            </Text>
+            <Text style={styles.emptyTitle}>Không tìm thấy nhà hàng</Text>
 
             <Text style={styles.emptyDescription}>
               Hãy thử từ khóa hoặc danh mục khác nhé.
             </Text>
 
-            <Pressable
-              style={styles.resetButton}
-              onPress={handleResetFilters}
-            >
-              <Text style={styles.resetButtonText}>
-                Đặt lại bộ lọc
-              </Text>
+            <Pressable style={styles.resetButton} onPress={handleResetFilters}>
+              <Text style={styles.resetButtonText}>Đặt lại bộ lọc</Text>
             </Pressable>
           </View>
         )}

@@ -8,10 +8,7 @@ import {
   deleteRestaurant,
 } from "../controllers/restaurant.controller.js";
 
-import {
-  authenticate,
-  authorize,
-} from "../middleware/auth.middleware.js";
+import { authenticate, authorize } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
@@ -30,27 +27,12 @@ router.get("/:id", getRestaurantById);
 // ==========================================
 
 // POST /api/restaurants
-router.post(
-  "/",
-  authenticate,
-  authorize("admin"),
-  createRestaurant
-);
+router.post("/", authenticate, authorize("admin"), createRestaurant);
 
 // PATCH /api/restaurants/:id
-router.patch(
-  "/:id",
-  authenticate,
-  authorize("admin"),
-  updateRestaurant
-);
+router.patch("/:id", authenticate, authorize("admin"), updateRestaurant);
 
 // DELETE /api/restaurants/:id
-router.delete(
-  "/:id",
-  authenticate,
-  authorize("admin"),
-  deleteRestaurant
-);
+router.delete("/:id", authenticate, authorize("admin"), deleteRestaurant);
 
 export default router;

@@ -1,3 +1,6 @@
+import { router } from "expo-router";
+import { getAdminRestaurants } from "@/services/admin.service";
+import { useRemote } from "@/hooks/use-remote";
 import React, { useMemo, useState } from "react";
 import {
   View,
@@ -9,22 +12,24 @@ import {
   StatusBar,
 } from "react-native";
 
-import {
-  adminRestaurants,
-  AdminRestaurant,
-} from "@/data/admin-data";
+import { AdminRestaurant } from "@/data/admin-data";
 
 type StatusFilter = "all" | "active" | "inactive";
 
 export default function AdminRestaurantsScreen() {
+  const {
+    data: adminRestaurants,
+    loading,
+    error,
+    refresh,
+  } = useRemote(getAdminRestaurants, []);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] =
-    useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const categories = useMemo(
     () => [...new Set(adminRestaurants.map((item) => item.category))],
-    []
+    [adminRestaurants],
   );
 
   const filteredRestaurants = useMemo(() => {
@@ -37,8 +42,7 @@ export default function AdminRestaurantsScreen() {
         restaurant.id.toLowerCase().includes(keyword);
 
       const matchesCategory =
-        categoryFilter === "all" ||
-        restaurant.category === categoryFilter;
+        categoryFilter === "all" || restaurant.category === categoryFilter;
 
       const matchesStatus =
         statusFilter === "all" ||
@@ -47,7 +51,7 @@ export default function AdminRestaurantsScreen() {
 
       return matchesSearch && matchesCategory && matchesStatus;
     });
-  }, [search, categoryFilter, statusFilter]);
+  }, [adminRestaurants, search, categoryFilter, statusFilter]);
 
   const renderRestaurant = (restaurant: AdminRestaurant) => (
     <View key={restaurant.id} style={styles.restaurantCard}>
@@ -57,20 +61,14 @@ export default function AdminRestaurantsScreen() {
         </View>
 
         <View style={styles.restaurantInfo}>
-          <Text style={styles.restaurantName}>
-            {restaurant.name}
-          </Text>
-          <Text style={styles.restaurantId}>
-            Mã nhà hàng: {restaurant.id}
-          </Text>
+          <Text style={styles.restaurantName}>{restaurant.name}</Text>
+          <Text style={styles.restaurantId}>Mã nhà hàng: {restaurant.id}</Text>
         </View>
 
         <View
           style={[
             styles.statusBadge,
-            restaurant.isActive
-              ? styles.activeBadge
-              : styles.inactiveBadge,
+            restaurant.isActive ? styles.activeBadge : styles.inactiveBadge,
           ]}
         >
           <Text
@@ -88,25 +86,21 @@ export default function AdminRestaurantsScreen() {
 
       <View style={styles.divider} />
 
-      <Text style={styles.detailText}>
-        Địa chỉ: {restaurant.address}
-      </Text>
+      <Text style={styles.detailText}>Địa chỉ: {restaurant.address}</Text>
 
-      <Text style={styles.detailText}>
-        Danh mục: {restaurant.category}
-      </Text>
+      <Text style={styles.detailText}>Danh mục: {restaurant.category}</Text>
 
       <View style={styles.cardFooter}>
         <View style={styles.categoryBadge}>
-          <Text style={styles.categoryText}>
-            {restaurant.category}
-          </Text>
+          <Text style={styles.categoryText}>{restaurant.category}</Text>
         </View>
 
         <View style={styles.ratingContainer}>
           <Text style={styles.star}>★</Text>
           <Text style={styles.ratingText}>
-            {restaurant.rating.toFixed(1)} / 5.0
+            {restaurant.rating
+              ? restaurant.rating.toFixed(1) + " / 5.0"
+              : "Chưa có đánh giá"}
           </Text>
         </View>
       </View>
@@ -116,15 +110,26 @@ export default function AdminRestaurantsScreen() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      <Text
+        onPress={() =>
+          router.push({
+            pathname: "/operations/[kind]",
+            params: { kind: "admin" },
+          })
+        }
+        style={{ padding: 16, color: "#166534" }}
+      >
+        Quản lý nhà hàng, bàn và thực đơn ›
+      </Text>
+      {loading && <Text>Đang tải...</Text>}
+      {!!error && <Text onPress={refresh}>{error} · Thử lại</Text>}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
-          <Text style={styles.pageTitle}>
-            Quản lý nhà hàng
-          </Text>
+          <Text style={styles.pageTitle}>Quản lý nhà hàng</Text>
           <Text style={styles.subtitle}>
             Theo dõi thông tin và trạng thái hoạt động của nhà hàng
           </Text>
@@ -133,9 +138,7 @@ export default function AdminRestaurantsScreen() {
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
             <Text style={styles.summaryLabel}>Tổng nhà hàng</Text>
-            <Text style={styles.summaryNumber}>
-              {adminRestaurants.length}
-            </Text>
+            <Text style={styles.summaryNumber}>{adminRestaurants.length}</Text>
           </View>
 
           <View style={styles.summaryCard}>
@@ -214,9 +217,7 @@ export default function AdminRestaurantsScreen() {
           ].map((item) => (
             <Pressable
               key={item.value}
-              onPress={() =>
-                setStatusFilter(item.value as StatusFilter)
-              }
+              onPress={() => setStatusFilter(item.value as StatusFilter)}
               style={[
                 styles.filterButton,
                 statusFilter === item.value && styles.filterButtonActive,
@@ -235,9 +236,7 @@ export default function AdminRestaurantsScreen() {
         </View>
 
         <View style={styles.listHeader}>
-          <Text style={styles.sectionTitle}>
-            Danh sách nhà hàng
-          </Text>
+          <Text style={styles.sectionTitle}>Danh sách nhà hàng</Text>
           <Text style={styles.resultCount}>
             {filteredRestaurants.length} kết quả
           </Text>
@@ -247,9 +246,7 @@ export default function AdminRestaurantsScreen() {
           filteredRestaurants.map(renderRestaurant)
         ) : (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyTitle}>
-              Không tìm thấy nhà hàng
-            </Text>
+            <Text style={styles.emptyTitle}>Không tìm thấy nhà hàng</Text>
             <Text style={styles.emptyText}>
               Hãy thử thay đổi từ khóa hoặc bộ lọc.
             </Text>

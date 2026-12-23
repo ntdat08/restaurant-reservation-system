@@ -11,11 +11,7 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native";
-import {
-  useLocalSearchParams,
-  useRouter,
-  useFocusEffect,
-} from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -36,29 +32,31 @@ const statusInfo: Record<
 > = {
   confirmed: {
     label: "Đã xác nhận",
-    description:
-      "Nhà hàng đã xác nhận yêu cầu đặt bàn của bạn.",
+    description: "Nhà hàng đã xác nhận yêu cầu đặt bàn của bạn.",
     background: "#D8F3DC",
     color: "#15803D",
   },
   pending: {
     label: "Chờ xác nhận",
-    description:
-      "Yêu cầu đặt bàn đang chờ nhà hàng xác nhận.",
+    description: "Yêu cầu đặt bàn đang chờ nhà hàng xác nhận.",
     background: "#FFF0C2",
     color: "#B45309",
   },
   completed: {
     label: "Đã hoàn thành",
-    description:
-      "Bạn đã hoàn thành lượt đặt bàn này.",
+    description: "Bạn đã hoàn thành lượt đặt bàn này.",
     background: "#DCEBFA",
     color: "#1D4ED8",
   },
+  rejected: {
+    label: "Từ chối",
+    description: "Nhà hàng đã từ chối yêu cầu đặt bàn.",
+    background: "#FCE0E0",
+    color: "#C62828",
+  },
   cancelled: {
     label: "Đã hủy",
-    description:
-      "Đặt bàn này đã bị hủy và không còn hiệu lực.",
+    description: "Đặt bàn này đã bị hủy và không còn hiệu lực.",
     background: "#FCE0E0",
     color: "#C62828",
   },
@@ -77,8 +75,7 @@ export default function ReservationDetailScreen() {
   const { user } = useAuth();
   const userId = user?._id ?? user?.id;
 
-  const [reservation, setReservation] =
-    useState<Reservation | null>(null);
+  const [reservation, setReservation] = useState<Reservation | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -105,7 +102,7 @@ export default function ReservationDetailScreen() {
 
           const data = await getReservationById(
             userId,
-            Array.isArray(id) ? id[0] : id
+            Array.isArray(id) ? id[0] : id,
           );
 
           if (active) {
@@ -129,13 +126,15 @@ export default function ReservationDetailScreen() {
       return () => {
         active = false;
       };
-    }, [userId, id])
+    }, [userId, id]),
   );
 
   // Xác định có được phép hủy hay không.
   const canCancel =
-    reservation?.status === "pending" ||
-    reservation?.status === "confirmed";
+    !!reservation &&
+    !reservation.checkedInAt &&
+    (reservation.status === "pending" || reservation.status === "confirmed") &&
+    new Date(`${reservation.date}T${reservation.time}:00+07:00`) > new Date();
 
   // Thực hiện hủy và lưu trạng thái.
   const performCancel = async () => {
@@ -149,7 +148,7 @@ export default function ReservationDetailScreen() {
       const success = await updateReservationStatus(
         userId,
         reservation.id,
-        "cancelled"
+        "cancelled",
       );
 
       if (!success) {
@@ -162,7 +161,7 @@ export default function ReservationDetailScreen() {
               ...current,
               status: "cancelled",
             }
-          : null
+          : null,
       );
 
       if (Platform.OS === "web") {
@@ -170,21 +169,16 @@ export default function ReservationDetailScreen() {
       } else {
         Alert.alert(
           "Hủy đặt bàn thành công",
-          "Trạng thái đặt bàn đã được cập nhật."
+          "Trạng thái đặt bàn đã được cập nhật.",
         );
       }
     } catch (err) {
       console.error("Cancel reservation error:", err);
 
       if (Platform.OS === "web") {
-        window.alert(
-          "Không thể hủy đặt bàn. Vui lòng thử lại."
-        );
+        window.alert("Không thể hủy đặt bàn. Vui lòng thử lại.");
       } else {
-        Alert.alert(
-          "Lỗi",
-          "Không thể hủy đặt bàn. Vui lòng thử lại."
-        );
+        Alert.alert("Lỗi", "Không thể hủy đặt bàn. Vui lòng thử lại.");
       }
     } finally {
       setCancelling(false);
@@ -199,7 +193,7 @@ export default function ReservationDetailScreen() {
 
     if (Platform.OS === "web") {
       const confirmed = window.confirm(
-        "Bạn có chắc chắn muốn hủy lượt đặt bàn này không?"
+        "Bạn có chắc chắn muốn hủy lượt đặt bàn này không?",
       );
 
       if (confirmed) {
@@ -224,7 +218,7 @@ export default function ReservationDetailScreen() {
             void performCancel();
           },
         },
-      ]
+      ],
     );
   };
 
@@ -233,9 +227,7 @@ export default function ReservationDetailScreen() {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#1B4332" />
-        <Text style={styles.loadingText}>
-          Đang tải thông tin đặt bàn...
-        </Text>
+        <Text style={styles.loadingText}>Đang tải thông tin đặt bàn...</Text>
       </View>
     );
   }
@@ -247,23 +239,18 @@ export default function ReservationDetailScreen() {
         <Text style={styles.notFoundIcon}>🔍</Text>
 
         <Text style={styles.notFoundTitle}>
-          {error
-            ? "Không thể tải dữ liệu"
-            : "Không tìm thấy đặt bàn"}
+          {error ? "Không thể tải dữ liệu" : "Không tìm thấy đặt bàn"}
         </Text>
 
         <Text style={styles.notFoundDescription}>
-          {error ||
-            "Mã đặt bàn không tồn tại hoặc dữ liệu không hợp lệ."}
+          {error || "Mã đặt bàn không tồn tại hoặc dữ liệu không hợp lệ."}
         </Text>
 
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <Text style={styles.backButtonText}>
-            Quay lại
-          </Text>
+          <Text style={styles.backButtonText}>Quay lại</Text>
         </TouchableOpacity>
       </View>
     );
@@ -285,9 +272,7 @@ export default function ReservationDetailScreen() {
             <Text style={styles.backIconText}>‹</Text>
           </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>
-            Chi tiết đặt bàn
-          </Text>
+          <Text style={styles.headerTitle}>Chi tiết đặt bàn</Text>
 
           <View style={styles.headerSpacer} />
         </View>
@@ -302,9 +287,7 @@ export default function ReservationDetailScreen() {
         ) : (
           <View style={styles.imagePlaceholder}>
             <Text style={styles.imagePlaceholderIcon}>🍽️</Text>
-            <Text style={styles.imagePlaceholderText}>
-              Hình ảnh nhà hàng
-            </Text>
+            <Text style={styles.imagePlaceholderText}>Hình ảnh nhà hàng</Text>
           </View>
         )}
 
@@ -316,9 +299,7 @@ export default function ReservationDetailScreen() {
                 {reservation.restaurant}
               </Text>
 
-              <Text style={styles.address}>
-                {reservation.address}
-              </Text>
+              <Text style={styles.address}>{reservation.address}</Text>
             </View>
 
             <View
@@ -327,12 +308,7 @@ export default function ReservationDetailScreen() {
                 { backgroundColor: status.background },
               ]}
             >
-              <Text
-                style={[
-                  styles.statusText,
-                  { color: status.color },
-                ]}
-              >
+              <Text style={[styles.statusText, { color: status.color }]}>
                 {status.label}
               </Text>
             </View>
@@ -341,41 +317,25 @@ export default function ReservationDetailScreen() {
           <View style={styles.divider} />
 
           {/* Reservation information */}
-          <Text style={styles.sectionTitle}>
-            Thông tin đặt bàn
-          </Text>
+          <Text style={styles.sectionTitle}>Thông tin đặt bàn</Text>
 
-          <InfoRow
-            label="Mã đặt bàn"
-            value={reservation.id}
-          />
+          <InfoRow label="Mã đặt bàn" value={reservation.id} />
 
-          <InfoRow
-            label="Ngày đặt"
-            value={formatDate(reservation.date)}
-          />
+          <InfoRow label="Ngày đặt" value={formatDate(reservation.date)} />
 
-          <InfoRow
-            label="Giờ đến"
-            value={reservation.time}
-          />
+          <InfoRow label="Giờ đến" value={reservation.time} />
 
           <InfoRow
             label="Số lượng khách"
             value={`${reservation.guests} người`}
           />
 
-          <InfoRow
-            label="Số bàn"
-            value={reservation.table}
-          />
+          <InfoRow label="Số bàn" value={reservation.table} />
 
           <View style={styles.divider} />
 
           {/* Note */}
-          <Text style={styles.sectionTitle}>
-            Ghi chú
-          </Text>
+          <Text style={styles.sectionTitle}>Ghi chú</Text>
 
           <View style={styles.noteBox}>
             <Text style={styles.noteText}>
@@ -386,9 +346,7 @@ export default function ReservationDetailScreen() {
           <View style={styles.divider} />
 
           {/* Status information */}
-          <Text style={styles.sectionTitle}>
-            Thông tin trạng thái
-          </Text>
+          <Text style={styles.sectionTitle}>Thông tin trạng thái</Text>
 
           <View
             style={[
@@ -396,31 +354,38 @@ export default function ReservationDetailScreen() {
               { backgroundColor: status.background },
             ]}
           >
-            <Text
-              style={[
-                styles.description,
-                { color: status.color },
-              ]}
-            >
+            <Text style={[styles.description, { color: status.color }]}>
               {status.description}
             </Text>
           </View>
 
           {/* Cancel button */}
+          <TouchableOpacity
+            onPress={() =>
+              router.push({
+                pathname: "/operations/[kind]",
+                params: {
+                  kind: "booking",
+                  reservation: reservation.id,
+                  restaurant: reservation.restaurantId ?? "",
+                },
+              })
+            }
+            style={{ paddingVertical: 15 }}
+          >
+            <Text style={{ color: "#166534", fontWeight: "700" }}>
+              Đặt món · Hóa đơn · Thanh toán · Đánh giá ›
+            </Text>
+          </TouchableOpacity>
           {canCancel && (
             <TouchableOpacity
-              style={[
-                styles.cancelButton,
-                cancelling && styles.disabledButton,
-              ]}
+              style={[styles.cancelButton, cancelling && styles.disabledButton]}
               onPress={handleCancel}
               activeOpacity={0.85}
               disabled={cancelling}
             >
               <Text style={styles.cancelButtonText}>
-                {cancelling
-                  ? "Đang xử lý..."
-                  : "Hủy đặt bàn"}
+                {cancelling ? "Đang xử lý..." : "Hủy đặt bàn"}
               </Text>
             </TouchableOpacity>
           )}
@@ -431,9 +396,7 @@ export default function ReservationDetailScreen() {
             onPress={() => router.back()}
             activeOpacity={0.85}
           >
-            <Text style={styles.backButtonText}>
-              Quay lại danh sách
-            </Text>
+            <Text style={styles.backButtonText}>Quay lại danh sách</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -442,13 +405,7 @@ export default function ReservationDetailScreen() {
 }
 
 // Component hiển thị thông tin.
-function InfoRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>

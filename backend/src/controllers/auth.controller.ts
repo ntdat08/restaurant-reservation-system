@@ -12,7 +12,7 @@ import {
 // GENERATE JWT
 // ==========================================
 
-const generateToken = (userId: string, role: string): string => {
+const generateToken = (userId: string, role: string, version: number): string => {
   const secret = process.env.JWT_SECRET;
 
   if (!secret) {
@@ -23,6 +23,7 @@ const generateToken = (userId: string, role: string): string => {
     {
       sub: userId,
       role,
+      version,
     },
     secret,
     {
@@ -73,7 +74,7 @@ export const register = async (
       phone,
     });
 
-    const token = generateToken(user._id.toString(), user.role);
+    const token = generateToken(user._id.toString(), user.role, user.tokenVersion ?? 0);
 
     res.status(201).json({
       success: true,
@@ -135,7 +136,7 @@ export const login = async (
 
     const { email, password } = validation.data;
 
-    const user = await User.findOne({ email }).select("+password");
+    const user = await User.findOne({ email }).select("+password +tokenVersion");
 
     if (!user) {
       res.status(401).json({
@@ -166,7 +167,7 @@ export const login = async (
       return;
     }
 
-    const token = generateToken(user._id.toString(), user.role);
+    const token = generateToken(user._id.toString(), user.role, user.tokenVersion ?? 0);
 
     res.status(200).json({
       success: true,

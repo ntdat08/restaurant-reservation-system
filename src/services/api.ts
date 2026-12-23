@@ -1,4 +1,4 @@
-import axios from "axios";
+import { create } from "axios";
 import { getToken } from "./token.service";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -7,9 +7,9 @@ if (!API_URL) {
   throw new Error("EXPO_PUBLIC_API_URL is not configured in .env");
 }
 
-const api = axios.create({
+const api = create({
   baseURL: API_URL,
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },

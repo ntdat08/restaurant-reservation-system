@@ -51,7 +51,7 @@ export const authenticate = async (
     }
 
     // Giải mã và xác thực token
-    const decoded = jwt.verify(token, secret);
+    const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] });
 
     if (
       typeof decoded === "string" ||
@@ -66,9 +66,9 @@ export const authenticate = async (
     }
 
     // Kiểm tra tài khoản trong database
-    const user = await User.findById(decoded.sub);
+    const user = await User.findById(decoded.sub).select("+tokenVersion");
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || decoded.version !== (user.tokenVersion ?? 0)) {
       res.status(401).json({
         success: false,
         message: "User not found or account inactive",

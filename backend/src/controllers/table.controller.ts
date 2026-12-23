@@ -1,348 +1,123 @@
-import { Request, Response } from "express";
-import mongoose from "mongoose";
-
+import type { Request, Response } from "express";
+import { z } from "zod";
 import Table from "../models/Table.js";
 import Restaurant from "../models/Restaurant.js";
-
+import Reservation from "../models/Reservation.js";
 import {
   createTableSchema,
   updateTableSchema,
 } from "../validators/table.validator.js";
-
-// ==========================================
-// CREATE TABLE
-// POST /api/tables
-// ==========================================
-
-export const createTable = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const validation = createTableSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid table data",
-        errors: validation.error.flatten().fieldErrors,
-      });
-      return;
-    }
-
-    const {
-      restaurant: restaurantId,
-      ...tableData
-    } = validation.data;
-
-    const restaurant = await Restaurant.findOne({
-      _id: restaurantId,
-      isActive: true,
-    });
-
-    if (!restaurant) {
-      res.status(404).json({
-        success: false,
-        message: "Restaurant not found or inactive",
-      });
-      return;
-    }
-
-    const table = await Table.create({
-      ...tableData,
-      restaurant: new mongoose.Types.ObjectId(restaurantId),
-    });
-
-    res.status(201).json({
-      success: true,
-      message: "Table created successfully",
-      data: {
-        table,
-      },
-    });
-  } catch (error) {
-    if (
-      error instanceof mongoose.mongo.MongoServerError &&
-      error.code === 11000
-    ) {
-      res.status(409).json({
-        success: false,
-        message: "Table number already exists in this restaurant",
-      });
-      return;
-    }
-
-    console.error("Create table error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
-
-// ==========================================
-// GET ALL TABLES
-// GET /api/tables
-// ==========================================
-
-export const getTables = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const filter: {
-      isActive: boolean;
-      restaurant?: string;
-    } = {
-      isActive: true,
-    };
-
-    const { restaurant } = req.query;
-
-    if (restaurant !== undefined) {
-      if (
-        typeof restaurant !== "string" ||
-        !mongoose.Types.ObjectId.isValid(restaurant)
-      ) {
-        res.status(400).json({
-          success: false,
-          message: "Invalid restaurant ID",
-        });
-        return;
-      }
-
-      filter.restaurant = restaurant;
-    }
-
-    const tables = await Table.find(filter)
-      .populate("restaurant", "name address")
-      .sort({ createdAt: -1 })
-      .select("-__v");
-
-    res.status(200).json({
-      success: true,
-      message: "Tables retrieved successfully",
-      results: tables.length,
-      data: {
-        tables,
-      },
-    });
-  } catch (error) {
-    console.error("Get tables error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
-
-// ==========================================
-// GET TABLE BY ID
-// GET /api/tables/:id
-// ==========================================
-
-export const getTableById = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (
-      typeof id !== "string" ||
-      !mongoose.Types.ObjectId.isValid(id)
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid table ID",
-      });
-      return;
-    }
-
-    const table = await Table.findOne({
-      _id: id,
-      isActive: true,
-    })
-      .populate("restaurant", "name address")
-      .select("-__v");
-
-    if (!table) {
-      res.status(404).json({
-        success: false,
-        message: "Table not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Table retrieved successfully",
-      data: {
-        table,
-      },
-    });
-  } catch (error) {
-    console.error("Get table by ID error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
-
-// ==========================================
-// UPDATE TABLE
-// PATCH /api/tables/:id
-// ==========================================
-
-export const updateTable = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (
-      typeof id !== "string" ||
-      !mongoose.Types.ObjectId.isValid(id)
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid table ID",
-      });
-      return;
-    }
-
-    const validation = updateTableSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid table data",
-        errors: validation.error.flatten().fieldErrors,
-      });
-      return;
-    }
-
-    if (Object.keys(validation.data).length === 0) {
-      res.status(400).json({
-        success: false,
-        message: "At least one field is required",
-      });
-      return;
-    }
-
-    const table = await Table.findOneAndUpdate(
-      {
-        _id: id,
-        isActive: true,
-      },
-      {
-        $set: validation.data,
-      },
-      {
-        new: true,
-        runValidators: true,
-      }
-    )
-      .populate("restaurant", "name address")
-      .select("-__v");
-
-    if (!table) {
-      res.status(404).json({
-        success: false,
-        message: "Table not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Table updated successfully",
-      data: {
-        table,
-      },
-    });
-  } catch (error) {
-    if (
-      error instanceof mongoose.mongo.MongoServerError &&
-      error.code === 11000
-    ) {
-      res.status(409).json({
-        success: false,
-        message: "Table number already exists in this restaurant",
-      });
-      return;
-    }
-
-    console.error("Update table error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
-
-// ==========================================
-// DELETE TABLE (SOFT DELETE)
-// DELETE /api/tables/:id
-// ==========================================
-
-export const deleteTable = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-
-    if (
-      typeof id !== "string" ||
-      !mongoose.Types.ObjectId.isValid(id)
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid table ID",
-      });
-      return;
-    }
-
-    const table = await Table.findOneAndUpdate(
-      {
-        _id: id,
-        isActive: true,
-      },
-      {
-        $set: {
-          isActive: false,
-        },
-      },
-      {
-        new: true,
-      }
+import { ApiError, idSchema, iso, ok, tx } from "../lib/http.js";
+import { ACTIVE_RESERVATIONS, DURATION_MS, withinHours } from "../lib/rules.js";
+export const createTable = async (req: Request, res: Response) => {
+  const input = createTableSchema.parse(req.body);
+  const table = await tx(async (session) => {
+    const r = await Restaurant.findOneAndUpdate(
+      { _id: input.restaurant, isActive: true },
+      { $inc: { bookingVersion: 1 } },
+      { session },
     );
-
-    if (!table) {
-      res.status(404).json({
-        success: false,
-        message: "Table not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Table deleted successfully",
-    });
-  } catch (error) {
-    console.error("Delete table error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
+    if (!r) throw new ApiError(404, "Restaurant not found");
+    const [t] = await Table.create([input], { session });
+    return t;
+  });
+  ok(res, { table }, 201);
 };
+export const getTables = async (req: Request, res: Response) => {
+  const q = z
+    .object({
+      restaurant: idSchema.optional(),
+      startAt: iso.optional(),
+      guestCount: z.coerce.number().int().min(1).max(30).optional(),
+    })
+    .parse(req.query);
+  const restaurants = await Restaurant.find({
+    ...(q.restaurant ? { _id: q.restaurant } : {}),
+    isActive: true,
+  });
+  const startAt = q.startAt ? new Date(q.startAt) : undefined,
+    endAt = startAt ? new Date(+startAt + DURATION_MS) : undefined;
+  if (startAt && startAt <= new Date())
+    throw new ApiError(400, "Reservation must be in the future");
+  const eligible = restaurants
+    .filter(
+      (r) =>
+        !startAt || withinHours(startAt, endAt!, r.openingTime, r.closingTime),
+    )
+    .map((r) => r._id);
+  const filter: Record<string, unknown> = {
+    isActive: true,
+    restaurant: { $in: eligible },
+  };
+  if (q.startAt || q.guestCount) filter.status = "available";
+  if (q.guestCount) filter.capacity = { $gte: q.guestCount };
+  if (startAt) {
+    const occupied = await Reservation.distinct("table", {
+      restaurant: { $in: eligible },
+      status: { $in: ACTIVE_RESERVATIONS },
+      startAt: { $lt: endAt },
+      endAt: { $gt: startAt },
+    });
+    filter._id = { $nin: occupied };
+  }
+  ok(res, {
+    tables: await Table.find(filter)
+      .populate("restaurant", "name address")
+      .sort({ tableNumber: 1 }),
+  });
+};
+export const getTableById = async (req: Request, res: Response) => {
+  const table = await Table.findOne({
+    _id: idSchema.parse(req.params.id),
+    isActive: true,
+  });
+  if (
+    !table ||
+    !(await Restaurant.exists({ _id: table.restaurant, isActive: true }))
+  )
+    throw new ApiError(404, "Table not found");
+  ok(res, { table });
+};
+async function mutate(
+  id: string,
+  input: ReturnType<typeof updateTableSchema.parse>,
+) {
+  return tx(async (session) => {
+    const table = await Table.findOneAndUpdate(
+      { _id: id },
+      { $inc: { bookingVersion: 1 } },
+      { session, new: true },
+    );
+    if (!table) throw new ApiError(404, "Table not found");
+    if (
+      input.isActive === false ||
+      input.status === "maintenance" ||
+      (input.capacity !== undefined && input.capacity < table.capacity)
+    ) {
+      if (
+        await Reservation.exists({
+          table: id,
+          status: { $in: ACTIVE_RESERVATIONS },
+          endAt: { $gt: new Date() },
+        }).session(session)
+      )
+        throw new ApiError(
+          409,
+          "Resolve active bookings before changing table availability or capacity",
+        );
+    }
+    table.set(input);
+    await table.save({ session });
+    return table;
+  });
+}
+export const updateTable = async (req: Request, res: Response) => {
+  const input = updateTableSchema.parse(req.body);
+  if (!Object.keys(input).length)
+    throw new ApiError(400, "No fields to update");
+  ok(res, { table: await mutate(idSchema.parse(req.params.id), input) });
+};
+export const deleteTable = async (req: Request, res: Response) =>
+  ok(res, {
+    table: await mutate(idSchema.parse(req.params.id), { isActive: false }),
+  });
